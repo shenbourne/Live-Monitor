@@ -1,0 +1,166 @@
+import json
+import re
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from ..db import read_one, update_row
+from ..models import ChannelType, EventType
+from ..notifiers.base import DeliveryError, NotificationEvent, valid_http_url
+from ..notifiers.dispatcher import channel_config, store_config
+from ..notifiers.webhook import render_json_template
+
+router = APIRouter()
+CHANNEL_FIELDS = {
+    ChannelType.WECOM: {"webhook_url"},
+    ChannelType.FEISHU: {"webhook_url", "secret"},
+    ChannelType.DINGTALK: {"webhook_url", "secret"},
+    ChannelType.TELEGRAM: {"bot_token", "chat_id", "api_base_url", "include_cover", "link_preview"},
+    ChannelType.WEBHOOK: {"webhook_url", "method", "headers", "json_template"},
+    ChannelType.SMTP: {"host", "port", "security", "username", "password", "from_address", "recipients"},
+}
+
+
+class ChannelInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    type: ChannelType | None = None
+    enabled: bool = True
+    events: list[EventType] = Field(default_factory=lambda: [EventType.ONLINE], max_length=5)
+    config: dict[str, JsonValue] = Field(default_factory=dict, max_length=24, repr=False)
+
+
+def channel_output(row, box, *, reveal=False):
+    return {
+        **row, "enabled": bool(row["enabled"]), "events": json.loads(row["events"]),
+        "config": channel_config(box, json.loads(row["config"]), reveal=reveal),
+    }
+
+
+def validate_channel_config(kind, config, enabled):
+    for key in ("webhook_url", "api_base_url"):
+        if config.get(key) and not valid_http_url(config[key]):
+            raise HTTPException(400, "通知渠道地址必须为有效的 HTTP 或 HTTPS URL")
+    if any(key in config and not isinstance(config[key], bool) for key in ("include_cover", "link_preview")):
+        raise HTTPException(400, "Telegram 封面和链接预览选项必须为布尔值")
+    if "method" in config and config["method"] not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        raise HTTPException(400, "Webhook 请求方法无效")
+    if kind == ChannelType.TELEGRAM and config.get("bot_token") and not re.fullmatch(
+        r"[a-zA-Z0-9:_-]+", config["bot_token"]
+    ):
+        raise HTTPException(400, "Telegram Bot Token 格式无效")
+    required = {
+        ChannelType.TELEGRAM: ("bot_token", "chat_id"),
+        ChannelType.SMTP: ("host", "from_address", "recipients"),
+    }.get(kind, ("webhook_url",))
+    if enabled and not all(config.get(key) for key in required):
+        raise HTTPException(400, "请填写该渠道必需的配置项")
+    if config.get("security") is not None and config["security"] not in ("none", "ssl", "starttls"):
+        raise HTTPException(400, "SMTP 加密方式无效")
+    if config.get("port") is not None and (type(config["port"]) is not int or not 1 <= config["port"] <= 65535):
+        raise HTTPException(400, "SMTP 端口无效")
+    if config.get("headers") is not None and (
+        not isinstance(config["headers"], dict)
+        or any(not isinstance(value, str) or re.search(r"[\r\n\x00]", key + value)
+               for key, value in config["headers"].items())
+    ):
+        raise HTTPException(400, "Webhook 请求头必须为字符串键值对象")
+    if config.get("json_template"):
+        try:
+            render_json_template(config["json_template"], dict.fromkeys(NotificationEvent.model_fields))
+        except DeliveryError as error:
+            raise HTTPException(400, str(error)) from None
+    if "recipients" in config:
+        recipients = config["recipients"]
+        if not isinstance(recipients, (str, list)) or (
+            isinstance(recipients, list) and not all(isinstance(item, str) for item in recipients)
+        ):
+            raise HTTPException(400, "收件人应为逗号分隔的邮箱地址")
+
+
+async def write_channel(connection, payload, box, old=None, *, restore=False):
+    data = payload.model_dump(exclude_unset=bool(old))
+    kind = data.pop("type", old["type"] if old else None)
+    name = data.pop("name", old["name"] if old else None)
+    if kind not in CHANNEL_FIELDS or not name or not name.strip():
+        raise HTTPException(400, "请填写渠道名称和类型")
+    incoming = data.pop("config", {})
+    if not incoming.keys() <= CHANNEL_FIELDS[kind]:
+        raise HTTPException(400, "该渠道类型包含不支持的配置项")
+    flex_fields = {"port", "headers", "recipients", "include_cover", "link_preview"}
+    for key, value in incoming.items():
+        if key not in flex_fields and value is not None and (
+            not isinstance(value, str) or len(value) > 32768
+        ):
+            raise HTTPException(400, "通知配置格式无效")
+    old_config = json.loads(old["config"]) if old and old["type"] == kind else {}
+    stored = store_config(box, incoming, old_config)
+    clean = channel_config(box, stored, reveal=True)
+    enabled = data.get("enabled", old["enabled"] if old else True)
+    if restore and not old and any(box.is_masked_or_empty(value) for key, value in incoming.items()
+                                   if key in {"webhook_url", "bot_token", "password"} and isinstance(value, str)):
+        enabled = False
+    validate_channel_config(kind, clean, enabled)
+    data.update(name=name.strip(), type=kind, config=json.dumps(stored), enabled=enabled)
+    if "events" in data:
+        data["events"] = json.dumps(list(dict.fromkeys(event for event in data["events"] if event != EventType.TEST)))
+    if old:
+        identifier = old["id"]
+        await update_row(connection, "notification_channels", "id", identifier, data)
+    else:
+        cursor = await connection.execute(
+            "INSERT INTO notification_channels(name,type,enabled,events,config) VALUES(?,?,?,?,?)",
+            (data["name"], data["type"], data["enabled"], data["events"], data["config"]),
+        )
+        identifier = cursor.lastrowid
+    return await read_one(connection, "SELECT * FROM notification_channels WHERE id=?", (identifier,))
+
+
+@router.get("/channels")
+async def channels(request: Request):
+    state = request.app.state
+    rows = await state.db.fetchall("SELECT * FROM notification_channels ORDER BY id")
+    return [channel_output(row, state.secret_box) for row in rows]
+
+
+@router.post("/channels", status_code=201)
+async def create_channel(payload: ChannelInput, request: Request):
+    state = request.app.state
+    async with state.db.transaction() as connection:
+        row = await write_channel(connection, payload, state.secret_box)
+    return channel_output(row, state.secret_box)
+
+
+@router.put("/channels/{identifier}")
+async def update_channel(identifier: int, payload: ChannelInput, request: Request):
+    state = request.app.state
+    async with state.db.transaction() as connection:
+        old = await read_one(connection, "SELECT * FROM notification_channels WHERE id=?", (identifier,))
+        if not old:
+            raise HTTPException(404, "通知渠道不存在")
+        row = await write_channel(connection, payload, state.secret_box, old)
+    return channel_output(row, state.secret_box)
+
+
+@router.delete("/channels/{identifier}", status_code=204)
+async def delete_channel(identifier: int, request: Request):
+    async with request.app.state.db.transaction() as connection:
+        cursor = await connection.execute("DELETE FROM notification_channels WHERE id=?", (identifier,))
+        if not cursor.rowcount:
+            raise HTTPException(404, "通知渠道不存在")
+    return Response(status_code=204)
+
+
+@router.post("/channels/{identifier}/test")
+async def send_test(identifier: int, request: Request):
+    try:
+        return await request.app.state.dispatcher.send_test(identifier)
+    except LookupError:
+        raise HTTPException(404, "通知渠道不存在") from None
+
+
+@router.get("/notification-logs")
+async def notification_logs(request: Request, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0)):
+    return await request.app.state.db.fetchall(
+        "SELECT * FROM notification_logs ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset),
+    )

@@ -1,0 +1,12 @@
+services:
+  live-monitor:
+    image: ${LIVE_MONITOR_IMAGE:-shenbourne/live-monitor:latest}
+    # build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      APP_ACCESS_PASSWORD: ${APP_ACCESS_PASSWORD:-}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
