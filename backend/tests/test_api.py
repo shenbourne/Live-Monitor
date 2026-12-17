@@ -1,10 +1,14 @@
 import json
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 
+from app.adapters.base import FetchResult
 from app.config import AppConfig
+from app.db import Database, set_setting
 from app.main import create_app
+from app.models import FetchOutcome
 
 
 @pytest.fixture
@@ -140,3 +144,204 @@ async def test_static_spa_and_api_404(tmp_path):
             assert "id='app'" in (await client.get("/")).text
             assert (await client.get("/history")).status_code == 200
             assert (await client.get("/api/v1/does-not-exist")).status_code == 404
+
+
+async def test_global_settings_validation_export_import_and_client_timeout(app, client):
+    defaults = (await client.get("/api/v1/settings")).json()
+    assert (defaults["poll_interval"], defaults["request_timeout"]) == (60, 10)
+    assert app.state.client.timeout == httpx.Timeout(10)
+
+    payload = {
+        "poll_interval": 7,
+        "request_timeout": 13,
+        "platforms": {"douyin": {"poll_interval": 8, "max_backoff": 30}},
+    }
+    response = await client.put("/api/v1/settings", json=payload)
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["poll_interval"], body["request_timeout"]) == (7, 13)
+    assert {platform["poll_interval"] for platform in body["platforms"].values()} == {7}
+    assert body["platforms"]["douyin"]["max_backoff"] == 30
+    assert app.state.client.timeout == httpx.Timeout(13)
+    assert (await app.state.engine.platform_config("douyin")).request_timeout == 13
+
+    exported = (await client.get("/api/v1/config/export")).json()
+    assert (exported["settings"]["poll_interval"], exported["settings"]["request_timeout"]) == (7, 13)
+    for field, value in (("poll_interval", 4), ("poll_interval", 86401), ("request_timeout", 0), ("request_timeout", 121)):
+        invalid = {field: value}
+        assert (await client.put("/api/v1/settings", json=invalid)).status_code == 422
+        assert (await client.post("/api/v1/config/import", json={"settings": invalid})).status_code == 422
+    assert app.state.client.timeout == httpx.Timeout(13)
+
+    for interval, timeout in ((5, 1), (86400, 120)):
+        response = await client.put("/api/v1/settings", json={"poll_interval": interval, "request_timeout": timeout})
+        assert response.status_code == 200
+        assert (response.json()["poll_interval"], response.json()["request_timeout"]) == (interval, timeout)
+        assert app.state.client.timeout == httpx.Timeout(timeout)
+
+    assert (await client.post("/api/v1/config/import", json=exported)).status_code == 200
+    settings = (await client.get("/api/v1/settings")).json()
+    assert (settings["poll_interval"], settings["request_timeout"]) == (7, 13)
+    assert app.state.client.timeout == httpx.Timeout(13)
+    assert (await app.state.engine.platform_config("douyin")).request_timeout == 13
+
+
+async def test_old_backup_without_global_poll_fields_still_imports(app, client):
+    backup = {
+        "version": 1,
+        "settings": {
+            "offline_confirmations": 4,
+            "platforms": {"douyin": {"poll_interval": 120, "cookie": "legacy=fixture"}, "huya": {"max_backoff": 45}},
+        },
+    }
+    response = await client.post("/api/v1/config/import", json=backup)
+    assert response.status_code == 200
+    settings = (await client.get("/api/v1/settings")).json()
+    assert (settings["poll_interval"], settings["request_timeout"], settings["offline_confirmations"]) == (60, 10, 4)
+    assert settings["platforms"]["huya"]["max_backoff"] == 45
+    assert (await app.state.engine.platform_config("douyin")).cookie == "legacy=fixture"
+    assert app.state.client.timeout == httpx.Timeout(10)
+
+    assert (await client.put("/api/v1/settings", json={"poll_interval": 15, "request_timeout": 9})).status_code == 200
+    assert (await client.post("/api/v1/config/import", json=backup)).status_code == 200
+    settings = (await client.get("/api/v1/settings")).json()
+    assert (settings["poll_interval"], settings["request_timeout"]) == (15, 9)
+    assert app.state.client.timeout == httpx.Timeout(9)
+
+
+async def test_lifespan_uses_persisted_request_timeout(app, tmp_path):
+    db = Database(AppConfig(data_dir=tmp_path).db_path)
+    await db.init()
+    async with db.transaction() as connection:
+        await set_setting(connection, "request_timeout", 31)
+
+    async with app.router.lifespan_context(app):
+        assert app.state.client.timeout == httpx.Timeout(31)
+        for platform in ("bilibili", "huya", "douyu", "douyin"):
+            assert (await app.state.engine.platform_config(platform)).request_timeout == 31
+
+
+async def test_streamers_return_latest_closed_session(app, client):
+    ids = []
+    for room_id in ("history", "live_only", "never_live"):
+        response = await client.post("/api/v1/streamers", json={**STREAMER, "room_id": room_id})
+        assert response.status_code == 201
+        ids.append(response.json()["id"])
+    latest_end = "2026-12-17T08:00:00+00:00"
+    older_end = "2026-12-16T08:00:00+00:00"
+    async with app.state.db.transaction() as connection:
+        await connection.executemany(
+            """INSERT INTO live_sessions (streamer_id,platform,room_id,started_at,ended_at)
+               VALUES (?, 'huya', ?, ?, ?)""",
+            [
+                (ids[0], "history", "2026-12-17T07:00:00+00:00", latest_end),
+                (ids[0], "history", "2026-12-16T07:00:00+00:00", older_end),
+                (ids[0], "history", "2026-12-17T09:00:00+00:00", None),
+                (ids[1], "live_only", "2026-12-17T09:00:00+00:00", None),
+            ],
+        )
+        await connection.execute("UPDATE streamers SET live_status='live' WHERE id IN (?, ?)", ids[:2])
+
+    rows = (await client.get("/api/v1/streamers")).json()
+    assert {row["id"]: row["last_ended_at"] for row in rows} == dict(zip(ids, (latest_end, None, None)))
+    response = await client.put(f"/api/v1/streamers/{ids[0]}", json={"alias": "Updated"})
+    assert response.json()["last_ended_at"] == latest_end
+
+
+async def test_summary_uses_latest_scheduler_or_streamer_check_in_absolute_time(app, client):
+    endpoint = "/api/v1/status/summary"
+    assert (await client.get(endpoint)).json()["last_poll_at"] is None
+    latest_check = "2026-12-17T10:00:00Z"
+    for room_id, checked_at in [("123", "2026-12-17T17:00:00+08:00"), ("456", latest_check)]:
+        streamer = (await client.post("/api/v1/streamers", json={**STREAMER, "room_id": room_id})).json()
+        await app.state.db.execute("UPDATE streamers SET checked_at=? WHERE id=?", (checked_at, streamer["id"]))
+    assert (await client.get(endpoint)).json()["last_poll_at"] == latest_check
+
+    scheduler = app.state.scheduler
+    scheduler.last_poll_at = "2026-12-17T11:00:00+02:00"
+    assert (await client.get(endpoint)).json()["last_poll_at"] == latest_check
+    scheduler.last_poll_at = "2026-12-17T08:00:00-03:00"
+    assert (await client.get(endpoint)).json()["last_poll_at"] == scheduler.last_poll_at
+    del app.state.scheduler
+    try:
+        assert (await client.get(endpoint)).json()["last_poll_at"] == latest_check
+    finally:
+        app.state.scheduler = scheduler
+
+
+async def test_check_all_updates_summary_timestamp_only_when_rooms_checked(app, client, monkeypatch):
+    endpoint = "/api/v1/streamers/check-all"
+    response = await client.post("/api/v1/streamers", json={**STREAMER, "enabled": True})
+    streamer = response.json()
+    fetch = AsyncMock(return_value=FetchResult(outcome=FetchOutcome.NETWORK_ERROR))
+    monkeypatch.setattr(app.state.registry.get("huya"), "fetch_status", fetch)
+    response = await client.post(endpoint)
+    assert response.status_code == 200 and len(response.json()) == 1
+    assert "checked" not in response.json()[0]
+    fetch.assert_awaited_once()
+    completed = app.state.scheduler.last_poll_at
+    assert completed is not None
+    assert (await client.get("/api/v1/status/summary")).json()["last_poll_at"] == completed
+    assert (await client.put(f"/api/v1/streamers/{streamer['id']}", json={"enabled": False})).status_code == 200
+    assert (await client.post(endpoint)).json() == []
+    assert app.state.scheduler.last_poll_at == completed
+    fetch.assert_awaited_once()
+
+
+@pytest.fixture
+def resolver_upstreams(app, client, monkeypatch):
+    async def get(url, *, headers, params=None, follow_redirects):
+        assert not follow_redirects
+        path = httpx.URL(url).path
+        if path == "/live_user/v1/Master/info":
+            room_id = 1024 if params["uid"] == "2" else 0
+            return httpx.Response(200, json={"code": 0, "data": {"info": {"uname": "碧诗"}, "room_id": room_id}})
+        if path == "/Qant53":
+            if "Cookie" not in headers:
+                return httpx.Response(403)
+            assert headers["Cookie"] == "example=fixture"
+            assert headers["Referer"] == "https://live.douyin.com/"
+            return httpx.Response(
+                200, text='<html><script>{"roomInfo":{"web_rid":"Qant53","room":{"status":4},'
+                '"anchor":{"nickname":"Qsem"}}}</script></html>',
+            )
+        if path in {"/room/v1/Room/get_info", "/user_alt.1"}:
+            return httpx.Response(404)
+        raise AssertionError(url)
+
+    monkeypatch.setattr(app.state.client, "get", get)
+
+
+@pytest.mark.parametrize(("path", "success"), [("/resolve", 200), ("", 201)])
+async def test_streamer_api_with_input_mode(client, resolver_upstreams, path, success):
+    endpoint = f"/api/v1/streamers{path}"
+    payload = {"raw_input": "2", "platform": "bilibili", "input_mode": "uid"}
+    response = await client.post(endpoint, json=payload)
+    assert response.status_code == success
+    assert response.json().items() >= {
+        "platform": "bilibili", "room_id": "1024", "room_url": "https://live.bilibili.com/1024", "nickname": "碧诗",
+    }.items()
+
+    response = await client.post(endpoint, json={**payload, "raw_input": "live.bilibili.com/123", "input_mode": "room_id"})
+    assert response.status_code == success and response.json()["room_id"] == "123"
+
+    for raw_input, message in [("3", "尚未开通直播间"), ("abc", "纯数字 B 站用户 UID")]:
+        response = await client.post(endpoint, json={**payload, "raw_input": raw_input})
+        assert response.status_code == 400 and message in response.json()["detail"]
+
+    payload = {"raw_input": " @Qant53 ", "platform": "douyin", "input_mode": "douyin_id"}
+    response = await client.post(endpoint, json=payload)
+    assert response.status_code == 400 and "抖音风控限制" in response.json()["detail"]
+    response = await client.put("/api/v1/settings", json={"platforms": {"douyin": {"cookie": "example=fixture"}}})
+    assert response.status_code == 200
+    response = await client.post(endpoint, json=payload)
+    assert response.status_code == success
+    assert response.json().items() >= {
+        "platform": "douyin", "room_id": "Qant53", "room_url": "https://live.douyin.com/Qant53", "nickname": "Qsem",
+    }.items()
+
+    response = await client.post(endpoint, json={**payload, "raw_input": "user_alt.1", "input_mode": "room_id"})
+    assert response.status_code == success
+    assert response.json().items() >= {
+        "platform": "douyin", "room_id": "user_alt.1", "room_url": "https://live.douyin.com/user_alt.1",
+    }.items()

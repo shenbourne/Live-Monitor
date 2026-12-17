@@ -2,10 +2,10 @@ import asyncio
 from datetime import datetime, timedelta
 from weakref import WeakValueDictionary
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..adapters.base import PlatformRuntimeConfig, failure
-from ..db import get_settings, read_one, update_row
+from ..db import get_setting, get_settings, read_one, update_row
 from ..models import EventType, FetchOutcome, Platform, utc_now
 from ..notifiers.base import NotificationEvent
 
@@ -17,6 +17,7 @@ class StreamerCheckOutcome(BaseModel):
     live_status: str
     health_status: str
     error_message: str | None = None
+    checked: bool = Field(exclude=True)
 
 
 async def close_session(connection, streamer_id, now):
@@ -56,10 +57,13 @@ class MonitorEngine:
         return self.locks.setdefault(streamer_id, asyncio.Lock())
 
     async def platform_config(self, platform):
-        row = await self.db.fetchone("SELECT * FROM platform_settings WHERE platform=?", (platform,))
+        async with self.db.connect() as connection:
+            row = await read_one(connection, "SELECT * FROM platform_settings WHERE platform=?", (platform,))
+            request_timeout = await get_setting(connection, "request_timeout")
         return PlatformRuntimeConfig(
             cookie=self.secret_box.decrypt(row["cookie"]) if row["cookie"] else None,
             user_agent=row["user_agent"],
+            request_timeout=request_timeout,
         )
 
     async def check_streamer(self, streamer_id, *, is_startup_poll=False, scheduled=False):
@@ -80,7 +84,7 @@ class MonitorEngine:
                         result = await self.fetch(streamer)
                         now = utc_now()
                         async with self.db.transaction() as connection:
-                            values, events = await self.apply_result(connection, streamer, result, now)
+                            values, events = await self.apply_result(connection, streamer, result, now, scheduled=scheduled)
                             await update_row(connection, "streamers", "id", streamer_id, values)
                         if (
                             result.outcome == FetchOutcome.OK
@@ -93,7 +97,7 @@ class MonitorEngine:
                 await asyncio.gather(*(self.dispatcher.dispatch(event) for event in events))
             return StreamerCheckOutcome(
                 streamer_id=streamer_id, live_status=snapshot["live_status"],
-                health_status=snapshot["health_status"], error_message=snapshot["last_error"],
+                health_status=snapshot["health_status"], error_message=snapshot["last_error"], checked="checked_at" in values,
             )
 
     async def fetch(self, streamer):
@@ -108,14 +112,15 @@ class MonitorEngine:
             return failure(result.outcome)
         return result
 
-    async def apply_result(self, connection, streamer, result, now):
+    async def apply_result(self, connection, streamer, result, now, *, scheduled=False):
         platform = streamer["platform"]
         values = {"checked_at": now.isoformat(), "last_error": result.error_message}
         if result.outcome in PLATFORM_ERRORS:
             runtime = await read_one(connection, "SELECT * FROM platform_runtime WHERE platform=?", (platform,))
-            config = await read_one(connection, "SELECT * FROM platform_settings WHERE platform=?", (platform,))
+            config = await read_one(connection, "SELECT max_backoff FROM platform_settings WHERE platform=?", (platform,))
+            poll_interval = await get_setting(connection, "poll_interval")
             count = runtime["consecutive_auth_or_rate_errors"] + 1
-            delay = min(config["poll_interval"] * 2 ** min(count, 20), config["max_backoff"])
+            delay = min(poll_interval * 2 ** min(count, 20), config["max_backoff"])
             health = "auth_required" if result.outcome == FetchOutcome.AUTH_REQUIRED else "degraded"
             await update_row(connection, "platform_runtime", "platform", platform, {
                 "health_status": health, "consecutive_auth_or_rate_errors": count, "alert_sent": count >= 2,
@@ -140,10 +145,13 @@ class MonitorEngine:
                     error_code=result.outcome, error_message=result.error_message,
                 ))
             return values, events
-        await update_row(connection, "platform_runtime", "platform", platform, {
-            "health_status": "healthy", "consecutive_auth_or_rate_errors": 0, "alert_sent": 0,
-            "backoff_until": None, "last_error": None,
-        })
+        await connection.execute(
+            """UPDATE platform_runtime
+               SET health_status='healthy', consecutive_auth_or_rate_errors=0, alert_sent=0,
+                   backoff_until=NULL, last_error=NULL
+               WHERE platform=? AND (NOT ? OR backoff_until IS NULL OR backoff_until<=?)""",
+            (platform, scheduled, now.isoformat()),
+        )
         values.update(health_status="healthy", consecutive_failures=0, alert_sent=0, resume_pending=0)
         fields = {
             "nickname": result.streamer_name, "title": result.title, "category": result.category,

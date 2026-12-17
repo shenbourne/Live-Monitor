@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -10,7 +11,7 @@ from .adapters.registry import AdapterRegistry
 from .auth import Auth
 from .config import AppConfig
 from .crypto import SecretBox
-from .db import Database
+from .db import Database, get_setting
 from .monitor.scheduler import PollScheduler
 from .monitor.state_machine import MonitorEngine
 from .notifiers.dispatcher import NotificationDispatcher
@@ -26,10 +27,14 @@ def create_app(config: AppConfig | None = None, *, start_scheduler: bool = True)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         db = Database(config.db_path)
         await db.init()
+        async with db.connect() as connection:
+            timeout_value = await get_setting(connection, "request_timeout")
         box = SecretBox(config.data_dir, config.env_secret_key)
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+        async with httpx.AsyncClient(follow_redirects=False) as client:
             state = application.state
             state.db, state.secret_box, state.client, state.config = db, box, client, config
+            state.client.timeout = httpx.Timeout(timeout_value)
+            state.settings_lock = asyncio.Lock()
             state.registry = AdapterRegistry(client)
             state.dispatcher = NotificationDispatcher(db, box, client)
             state.engine = MonitorEngine(db, box, state.registry, state.dispatcher)

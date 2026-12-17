@@ -7,6 +7,8 @@ import aiosqlite
 from .models import Platform
 
 DEFAULT_SETTINGS = {
+    "poll_interval": 60,
+    "request_timeout": 10,
     "online_confirmations": 1,
     "offline_confirmations": 2,
     "startup_silent_first_poll": True,
@@ -76,6 +78,11 @@ async def read_all(connection, sql, params=()):
 
 async def get_settings(connection):
     return {row["key"]: json.loads(row["value"]) for row in await read_all(connection, "SELECT * FROM app_settings")}
+
+
+async def get_setting(connection, key):
+    row = await read_one(connection, "SELECT value FROM app_settings WHERE key=?", (key,))
+    return json.loads(row["value"]) if row is not None else DEFAULT_SETTINGS[key]
 
 
 async def set_setting(connection, key, value):

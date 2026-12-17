@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, messageFrom } from '../api/client'
 import { channelTypes, eventNames, type Channel, type ChannelType, type EventType } from '../types'
+import VsIcon from './VsIcon.vue'
 
 interface Field {
   key: string
@@ -25,7 +26,8 @@ const fields: Record<ChannelType, Field[]> = {
     { key: 'link_preview', label: '显示链接预览', kind: 'check' },
   ],
   webhook: [
-    webhook, { key: 'method', label: '请求方法', options: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'] },
+    webhook,
+    { key: 'method', label: '请求方法', options: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'] },
     { key: 'headers', label: '请求头 JSON', kind: 'json' },
     { key: 'json_template', label: '自定义 JSON 模板', kind: 'template' },
   ],
@@ -33,8 +35,10 @@ const fields: Record<ChannelType, Field[]> = {
     { key: 'host', label: 'SMTP 主机', required: true },
     { key: 'port', label: '端口', kind: 'number' },
     { key: 'security', label: '加密方式', options: ['starttls', 'ssl', 'none'] },
-    { key: 'username', label: '用户名' }, { key: 'password', label: '密码', kind: 'secret' },
-    { key: 'from_address', label: '发件地址', required: true }, { key: 'recipients', label: '收件地址（逗号分隔）', required: true },
+    { key: 'username', label: '用户名' },
+    { key: 'password', label: '密码', kind: 'secret' },
+    { key: 'from_address', label: '发件地址', required: true },
+    { key: 'recipients', label: '收件地址（逗号分隔）', required: true },
   ],
 }
 
@@ -64,7 +68,8 @@ function reset() {
 }
 
 function configured(field: Field) {
-  return props.channel?.type === type.value && typeof props.channel.config[field.key] === 'string'
+  return props.channel?.type === type.value
+    && typeof props.channel.config[field.key] === 'string'
     && (props.channel.config[field.key] as string).startsWith('已配置')
 }
 
@@ -94,7 +99,11 @@ async function save() {
   try {
     const id = props.channel?.id
     await api(`/channels${id ? `/${id}` : ''}`, id ? 'PUT' : 'POST', {
-      name: name.value.trim(), type: type.value, enabled: enabled.value, events: events.value, config,
+      name: name.value.trim(),
+      type: type.value,
+      enabled: enabled.value,
+      events: events.value,
+      config,
     })
     emit('saved')
   } catch (failure) {
@@ -109,52 +118,92 @@ onMounted(() => dialog.value?.showModal())
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal" aria-labelledby="channel-heading" @cancel.prevent="$emit('close')">
-    <form class="stack" @submit.prevent="save">
-      <div class="heading-row">
+  <dialog ref="dialog" class="vs-modal" aria-labelledby="channel-heading" @cancel.prevent="$emit('close')">
+    <form class="modal-shell" @submit.prevent="save">
+      <div class="modal-header">
         <h2 id="channel-heading">{{ channel ? '编辑通知渠道' : '添加通知渠道' }}</h2>
-        <button type="button" class="quiet" aria-label="关闭" @click="$emit('close')">✕</button>
+        <button type="button" class="icon-btn" aria-label="关闭" @click="$emit('close')">
+          <VsIcon name="close" :size="14" />
+        </button>
       </div>
-      <div class="form-grid">
-        <label>渠道名称<input v-model="name" required maxlength="120"></label>
-        <label>渠道类型<select v-model="type" @change="reset">
-          <option v-for="(label, key) in channelTypes" :key="key" :value="key">{{ label }}</option>
-        </select></label>
-      </div>
-      <div class="form-grid">
-        <label v-for="field in currentFields" :key="field.key"
-          :class="{ wide: ['json', 'template'].includes(field.kind || ''), checkbox: field.kind === 'check' }">
-          <template v-if="field.kind === 'check'">
-            <input v-model="values[field.key]" type="checkbox">{{ field.label }}
-          </template>
-          <template v-else>
-            {{ field.label }}
-            <select v-if="field.options" v-model="values[field.key]">
-              <option v-for="option in field.options" :key="option">{{ option }}</option>
+
+      <div class="modal-body">
+        <div class="form-grid">
+          <label class="field">
+            <span>渠道名称</span>
+            <input v-model="name" required maxlength="120" placeholder="例如：个人飞书群">
+          </label>
+          <label class="field">
+            <span>渠道类型</span>
+            <select v-model="type" @change="reset">
+              <option v-for="(label, key) in channelTypes" :key="key" :value="key">{{ label }}</option>
             </select>
-            <textarea v-else-if="field.kind === 'json' || field.kind === 'template'" :value="String(values[field.key])"
-              rows="3" @input="values[field.key] = ($event.target as HTMLTextAreaElement).value"
-              :placeholder="configured(field) ? '已配置，留空保持不变' : undefined"></textarea>
-            <input v-else-if="field.kind === 'number'" v-model.number="values[field.key]" type="number" min="1" max="65535">
-            <input v-else v-model="values[field.key]" :type="field.kind === 'secret' ? 'password' : 'text'"
-              :required="field.required && enabled && !configured(field)" autocomplete="off"
-              :placeholder="configured(field) ? '已配置，留空保持不变' : undefined">
-          </template>
-        </label>
-      </div>
-      <fieldset>
-        <legend>订阅事件</legend>
-        <div class="action-row">
-          <label v-for="event in eventOptions" :key="event" class="checkbox">
-            <input v-model="events" type="checkbox" :value="event">{{ eventNames[event] }}
           </label>
         </div>
-      </fieldset>
-      <label class="checkbox"><input v-model="enabled" type="checkbox">启用此渠道</label>
-      <p v-if="error" class="message error" role="alert">{{ error }}</p>
-      <footer class="action-row footer-actions">
-        <button type="button" @click="$emit('close')">取消</button>
-        <button class="primary" :disabled="busy">{{ busy ? '正在保存…' : '保存' }}</button>
+
+        <div class="form-grid">
+          <template v-for="field in currentFields" :key="field.key">
+            <label v-if="field.kind === 'check'" class="check-label">
+              <input v-model="values[field.key]" type="checkbox">
+              <span>{{ field.label }}</span>
+            </label>
+            <label v-else class="field" :class="{ wide: ['json', 'template'].includes(field.kind || '') }">
+              <span>{{ field.label }}</span>
+              <select v-if="field.options" v-model="values[field.key]">
+                <option v-for="option in field.options" :key="option">{{ option }}</option>
+              </select>
+              <textarea
+                v-else-if="field.kind === 'json' || field.kind === 'template'"
+                :value="String(values[field.key])"
+                rows="3"
+                :placeholder="configured(field) ? '已配置，留空保持不变' : undefined"
+                @input="values[field.key] = ($event.target as HTMLTextAreaElement).value"
+              />
+              <input
+                v-else-if="field.kind === 'number'"
+                v-model.number="values[field.key]"
+                type="number"
+                min="1"
+                max="65535"
+              >
+              <input
+                v-else
+                v-model="values[field.key]"
+                :type="field.kind === 'secret' ? 'password' : 'text'"
+                :required="field.required && enabled && !configured(field)"
+                autocomplete="off"
+                :placeholder="configured(field) ? '已配置，留空保持不变' : undefined"
+              >
+            </label>
+          </template>
+        </div>
+
+        <div class="sub-box">
+          <span class="sub-box-title">订阅事件</span>
+          <div class="row-inline">
+            <label v-for="event in eventOptions" :key="event" class="check-label">
+              <input v-model="events" type="checkbox" :value="event">
+              <span>{{ eventNames[event] }}</span>
+            </label>
+          </div>
+        </div>
+
+        <label class="check-label">
+          <input v-model="enabled" type="checkbox">
+          <span>启用此渠道</span>
+        </label>
+
+        <div v-if="error" class="banner error" role="alert">
+          <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
+        </div>
+      </div>
+
+      <footer class="modal-footer">
+        <button type="button" class="btn" @click="$emit('close')">取消</button>
+        <button class="btn primary" :disabled="busy">
+          <VsIcon name="check" :size="13" />
+          <span>{{ busy ? '保存中…' : '保存' }}</span>
+        </button>
       </footer>
     </form>
   </dialog>

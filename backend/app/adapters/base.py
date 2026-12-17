@@ -1,8 +1,10 @@
+import asyncio
 import json
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -10,6 +12,8 @@ import httpx
 from pydantic import BaseModel
 
 from ..models import FetchOutcome, Platform
+
+InputMode = Literal["auto", "room_id", "uid", "douyin_id"]
 
 ERROR_MESSAGES = {
     FetchOutcome.AUTH_REQUIRED: "平台要求登录或安全验证，请检查 Cookie 设置",
@@ -24,6 +28,7 @@ ERROR_MESSAGES = {
 class PlatformRuntimeConfig:
     cookie: str | None = field(default=None, repr=False)
     user_agent: str | None = None
+    request_timeout: int = 10
 
     def headers(self, referer):
         headers = {
@@ -160,7 +165,9 @@ class PlatformAdapter(ABC):
     def extract_room(self, parts):
         return parts.path.removeprefix("/").removesuffix("/")
 
-    async def parse_target(self, raw_input, client):
+    async def parse_target(self, raw_input, client, *, input_mode: InputMode = "auto", config=None):
+        if input_mode not in {"auto", "room_id"}:
+            raise ValueError("所选平台不支持该输入方式")
         if re.fullmatch(self.room_pattern, raw_input):
             room_id = raw_input
         else:
@@ -171,8 +178,10 @@ class PlatformAdapter(ABC):
         room_id = self.validated_room(room_id)
         return ResolvedStreamer(platform=self.platform, room_id=room_id, room_url=self.room_url(room_id))
 
-    async def resolve_target(self, raw_input, config, client=None):
-        target = await self.parse_target(raw_input.strip(), client or self.client)
+    async def resolve_target(self, raw_input, config, client=None, *, input_mode: InputMode = "auto"):
+        target = await self.parse_target(raw_input.strip(), client or self.client, input_mode=input_mode, config=config)
+        if target.nickname is not None:
+            return target
         result = await self.fetch_status(target.model_dump(), config, client)
         if result.outcome == FetchOutcome.OK:
             if result.room_url:
@@ -184,8 +193,10 @@ class PlatformAdapter(ABC):
     async def fetch_status(self, streamer, config, client=None):
         try:
             room_id = self.validated_room(str(streamer["room_id"]))
-            return await self.fetch(room_id, config, client or self.client)
-        except httpx.RequestError:
+            return await asyncio.wait_for(
+                self.fetch(room_id, config, client or self.client), timeout=config.request_timeout,
+            )
+        except (TimeoutError, httpx.RequestError):
             return failure(FetchOutcome.NETWORK_ERROR)
         except (ValueError, TypeError, KeyError, AttributeError):
             return failure(FetchOutcome.PARSE_ERROR)

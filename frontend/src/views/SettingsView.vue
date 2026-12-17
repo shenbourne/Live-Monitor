@@ -2,13 +2,22 @@
 import { onMounted, ref } from 'vue'
 import { api, messageFrom } from '../api/client'
 import { platforms, type Platform, type PlatformSettings, type Settings } from '../types'
+import { setThemePref, workbench, type ThemePreference } from '../stores/workbench'
 import PlatformBadge from '../components/PlatformBadge.vue'
+import VsIcon from '../components/VsIcon.vue'
+
+const themeOptions: Array<{ value: ThemePreference; label: string; icon: 'sun' | 'moon' | 'monitor' }> = [
+  { value: 'light', label: '浅色模式', icon: 'sun' },
+  { value: 'dark', label: '深色模式', icon: 'moon' },
+  { value: 'system', label: '跟随系统', icon: 'monitor' },
+]
 
 const emit = defineEmits<{ 'auth-changed': [] }>()
 const settings = ref<Settings>()
 const platformInputs = ref<Partial<Record<Platform, PlatformSettings>>>({})
 const password = ref('')
 const token = ref('')
+const copied = ref(false)
 const includeSecrets = ref(false)
 const fileInput = ref<HTMLInputElement>()
 const busy = ref(false)
@@ -42,11 +51,26 @@ async function run(action: () => Promise<void>) {
 
 async function saveMonitor() {
   if (!settings.value) return
-  const { online_confirmations, offline_confirmations, startup_silent_first_poll,
-    notify_on_initial_live, notify_title_changed } = settings.value
+  const {
+    poll_interval, request_timeout, online_confirmations, offline_confirmations,
+    startup_silent_first_poll, notify_on_initial_live, notify_title_changed,
+  } = settings.value
+  const platformsPayload = Object.fromEntries(
+    Object.entries(platformInputs.value).map(([key, value]) => [
+      key,
+      {
+        max_backoff: value?.max_backoff,
+        user_agent: value?.user_agent,
+        cookie: value?.cookie,
+      },
+    ]),
+  )
   await run(async () => {
-    await api('/settings', 'PUT', { online_confirmations, offline_confirmations, startup_silent_first_poll,
-      notify_on_initial_live, notify_title_changed, platforms: platformInputs.value })
+    await api('/settings', 'PUT', {
+      poll_interval, request_timeout, online_confirmations, offline_confirmations,
+      startup_silent_first_poll, notify_on_initial_live, notify_title_changed,
+      platforms: platformsPayload,
+    })
     await load()
     feedback.value = '监控设置已保存'
   })
@@ -67,8 +91,20 @@ async function rotate() {
   if (settings.value?.api_token_configured && !window.confirm('重置只读 API Token？旧 Token 将立即失效。')) return
   await run(async () => {
     token.value = (await api<{ token: string }>('/settings/api-token/rotate', 'POST')).token
+    copied.value = false
     await load()
   })
+}
+
+async function copyToken() {
+  if (!token.value) return
+  try {
+    await navigator.clipboard.writeText(token.value)
+    copied.value = true
+    window.setTimeout(() => { copied.value = false }, 2000)
+  } catch {
+    // fallback: user can select input directly
+  }
 }
 
 async function revoke() {
@@ -116,71 +152,217 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="stack page">
-    <h1>系统设置</h1>
-    <p v-if="error" class="message error" role="alert">{{ error }}</p>
-    <p v-if="feedback" class="message success" role="status">{{ feedback }}</p>
-    <p v-if="!settings && !error" class="panel empty">正在加载设置…</p>
+  <section class="stack">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">系统设置</h1>
+        <p class="page-subtitle">外观偏好、各平台轮询与 Cookie、安全访问及配置备份</p>
+      </div>
+    </div>
+
+    <div v-if="error" class="banner error" role="alert">
+      <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
+    </div>
+    <div v-if="feedback" class="banner success" role="status">
+      <span class="banner-body"><VsIcon name="check" :size="14" />{{ feedback }}</span>
+    </div>
+
+    <div v-if="!settings && !error" class="empty-state">正在加载设置…</div>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2><VsIcon name="monitor" :size="15" />外观主题</h2>
+        <span class="tag">当前：{{ workbench.theme === 'dark' ? '深色' : '浅色' }}</span>
+      </div>
+      <div class="panel-body row-between">
+        <span class="hint">可自由选择浅色模式、深色模式，或自动跟随系统明暗主题切换。</span>
+        <div class="segmented" role="radiogroup" aria-label="外观主题">
+          <button
+            v-for="opt in themeOptions"
+            :key="opt.value"
+            type="button"
+            role="radio"
+            :aria-checked="workbench.themePref === opt.value"
+            :class="{ active: workbench.themePref === opt.value }"
+            @click="setThemePref(opt.value)"
+          >
+            <VsIcon :name="opt.icon" :size="12" style="margin-right: 4px" />
+            <span>{{ opt.label }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <template v-if="settings">
       <form class="stack" @submit.prevent="saveMonitor">
-        <section class="panel settings-panel stack">
-          <h2>轮询与状态判定</h2>
-          <div class="form-grid">
-            <label>开播确认次数<input v-model.number="settings.online_confirmations" type="number" min="1" max="20" required></label>
-            <label>下播确认次数<input v-model.number="settings.offline_confirmations" type="number" min="1" max="20" required></label>
+        <!-- Poll & State Machine -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2><VsIcon name="gear" :size="15" />统一轮询与状态判定</h2>
+            <span class="tag">全平台统一每 {{ settings.poll_interval }}s 检测 · 超时 {{ settings.request_timeout }}s</span>
           </div>
-          <div class="action-row">
-            <label class="checkbox"><input v-model="settings.startup_silent_first_poll" type="checkbox">启动首轮静默同步</label>
-            <label class="checkbox"><input v-model="settings.notify_on_initial_live" type="checkbox">新主播已在播时立即推送</label>
-            <label class="checkbox"><input v-model="settings.notify_title_changed" type="checkbox">发送标题变更通知</label>
+          <div class="panel-body stack">
+            <div class="form-grid">
+              <label class="field">
+                <span>统一检测间隔（秒）</span>
+                <input v-model.number="settings.poll_interval" type="number" min="5" max="86400" required>
+              </label>
+              <label class="field">
+                <span>请求超时时间（秒）</span>
+                <input v-model.number="settings.request_timeout" type="number" min="1" max="120" required>
+              </label>
+              <label class="field">
+                <span>开播确认次数</span>
+                <input v-model.number="settings.online_confirmations" type="number" min="1" max="20" required>
+              </label>
+              <label class="field">
+                <span>下播确认次数</span>
+                <input v-model.number="settings.offline_confirmations" type="number" min="1" max="20" required>
+              </label>
+            </div>
+            <div class="row-inline">
+              <label class="check-label"><input v-model="settings.startup_silent_first_poll" type="checkbox">启动首轮静默同步</label>
+              <label class="check-label"><input v-model="settings.notify_on_initial_live" type="checkbox">新主播已在播时立即推送</label>
+              <label class="check-label"><input v-model="settings.notify_title_changed" type="checkbox">发送标题变更通知</label>
+            </div>
           </div>
         </section>
-        <div class="settings-platforms">
+
+        <!-- Per-Platform Settings -->
+        <div class="platform-settings-grid">
           <template v-for="(label, key) in platforms" :key="key">
-            <fieldset v-if="platformInputs[key]" class="panel settings-panel">
-              <legend><PlatformBadge :platform="key" /></legend>
-              <div class="form-grid">
-                <label>轮询间隔（秒）<input v-model.number="platformInputs[key].poll_interval" type="number" min="5" max="86400" required></label>
-                <label>最长退避（秒）<input v-model.number="platformInputs[key].max_backoff" type="number" min="5" max="86400" required></label>
-                <label class="wide">{{ label }} User-Agent<input v-model="platformInputs[key].user_agent" maxlength="512" placeholder="默认浏览器标识"></label>
-                <label v-if="key === 'douyin' || key === 'bilibili'" class="wide">
-                  {{ label }} Cookie<input v-model="platformInputs[key].cookie" type="password" autocomplete="off"
-                    :placeholder="settings.platforms[key].cookie ? '已配置，留空保持不变' : '可选'">
-                </label>
+            <section v-if="platformInputs[key]" class="platform-setting-card">
+              <div class="platform-setting-head">
+                <PlatformBadge :platform="key" />
+                <span class="hint">最长退避 {{ platformInputs[key].max_backoff }}s</span>
               </div>
-            </fieldset>
+              <div class="platform-setting-body">
+                <div class="form-grid">
+                  <label class="field wide">
+                    <span>最长退避（秒）</span>
+                    <input v-model.number="platformInputs[key].max_backoff" type="number" min="5" max="86400" required>
+                  </label>
+                  <label class="field wide">
+                    <span>{{ label }} User-Agent</span>
+                    <input v-model="platformInputs[key].user_agent" maxlength="512" placeholder="默认浏览器标识">
+                  </label>
+                  <label v-if="key === 'douyin' || key === 'bilibili'" class="field wide">
+                    <span>{{ label }} Cookie</span>
+                    <input
+                      v-model="platformInputs[key].cookie"
+                      type="password"
+                      autocomplete="off"
+                      :placeholder="settings.platforms[key].cookie ? '已配置，留空保持不变' : '可选'"
+                    >
+                  </label>
+                </div>
+              </div>
+            </section>
           </template>
         </div>
-        <div class="action-row footer-actions"><button class="primary" :disabled="busy">保存监控设置</button></div>
+
+        <div class="row-inline" style="justify-content: flex-end">
+          <button class="btn primary" :disabled="busy">
+            <VsIcon name="check" :size="13" />
+            <span>保存监控设置</span>
+          </button>
+        </div>
       </form>
-      <section class="panel settings-panel stack">
-        <h2>访问密码</h2>
-        <p v-if="settings.password_managed_by_env" class="muted">密码由 APP_ACCESS_PASSWORD 环境变量托管。</p>
-        <form v-else class="action-row" @submit.prevent="savePassword()">
-          <input v-model="password" type="password" autocomplete="new-password" aria-label="新访问密码"
-            maxlength="1024" placeholder="新访问密码" required>
-          <button :disabled="busy">{{ settings.password_enabled ? '更新密码' : '启用密码' }}</button>
-          <button v-if="settings.password_enabled" type="button" :disabled="busy" @click="savePassword(true)">关闭密码</button>
-        </form>
-      </section>
-      <section class="panel settings-panel stack">
-        <h2>只读 API Token</h2>
-        <p class="muted">使用 Bearer Token 读取直播状态汇总和主播列表。</p>
-        <div v-if="token" class="message success">
-          <label>请保存此 Token，离开页面后不再显示<input :value="token" readonly aria-label="新 API Token" @focus="($event.target as HTMLInputElement).select()"></label>
+
+      <!-- Access Password -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2><VsIcon name="lock" :size="15" />访问密码</h2>
+          <span class="tag" :class="{ live: settings.password_enabled }">
+            {{ settings.password_enabled ? '已启用' : '免登录' }}
+          </span>
         </div>
-        <div class="action-row">
-          <button :disabled="busy" @click="rotate">{{ settings.api_token_configured ? '重置 Token' : '生成 Token' }}</button>
-          <button v-if="settings.api_token_configured" :disabled="busy" @click="revoke">撤销 Token</button>
+        <div class="panel-body">
+          <p v-if="settings.password_managed_by_env" class="hint">
+            密码由 <code class="mono">APP_ACCESS_PASSWORD</code> 环境变量托管，Web 页为只读状态。
+          </p>
+          <form v-else class="row-inline" @submit.prevent="savePassword()">
+            <input
+              v-model="password"
+              type="password"
+              autocomplete="new-password"
+              aria-label="新访问密码"
+              maxlength="1024"
+              placeholder="输入新访问密码"
+              style="flex: 1; min-width: 200px"
+              required
+            >
+            <button class="btn primary" :disabled="busy">
+              {{ settings.password_enabled ? '更新密码' : '启用密码' }}
+            </button>
+            <button
+              v-if="settings.password_enabled"
+              type="button"
+              class="btn danger"
+              :disabled="busy"
+              @click="savePassword(true)"
+            >
+              关闭密码
+            </button>
+          </form>
         </div>
       </section>
-      <section class="panel settings-panel stack">
-        <h2>配置备份</h2>
-        <div class="action-row">
-          <label class="checkbox"><input v-model="includeSecrets" type="checkbox">导出文件包含敏感凭据</label>
-          <button :disabled="busy" @click="exportConfig">导出 JSON</button>
-          <button :disabled="busy" @click="fileInput?.click()">导入 JSON</button>
-          <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importConfig">
+
+      <!-- Read-only API Token -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2><VsIcon name="key" :size="15" />只读 API Token</h2>
+          <span class="tag" :class="{ live: settings.api_token_configured }">
+            {{ settings.api_token_configured ? '已配置' : '未生成' }}
+          </span>
+        </div>
+        <div class="panel-body stack sm">
+          <p class="hint">
+            用于外部仪表盘或脚本通过 <code class="mono">Authorization: Bearer &lt;token&gt;</code> 只读查询状态汇总和主播列表。
+          </p>
+          <div v-if="token" class="token-box">
+            <span class="hint">请立即复制保存此 Token，离开页面后将不再明文显示：</span>
+            <div class="token-input-row">
+              <input :value="token" readonly aria-label="新 API Token" @focus="($event.target as HTMLInputElement).select()">
+              <button type="button" class="btn sm" @click="copyToken">
+                <VsIcon :name="copied ? 'check' : 'copy'" :size="12" />
+                <span>{{ copied ? '已复制' : '复制' }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="row-inline">
+            <button type="button" class="btn" :disabled="busy" @click="rotate">
+              <VsIcon name="key" :size="12" />
+              <span>{{ settings.api_token_configured ? '重置 Token' : '生成 Token' }}</span>
+            </button>
+            <button v-if="settings.api_token_configured" type="button" class="btn danger" :disabled="busy" @click="revoke">
+              撤销 Token
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Config Backup -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2><VsIcon name="download" :size="15" />配置备份与导入</h2>
+        </div>
+        <div class="panel-body row-between">
+          <label class="check-label">
+            <input v-model="includeSecrets" type="checkbox">
+            <span>导出文件包含敏感凭据（Cookie / Webhook 密钥 / SMTP 密码）</span>
+          </label>
+          <div class="row-inline">
+            <button type="button" class="btn" :disabled="busy" @click="exportConfig">
+              <VsIcon name="download" :size="12" />
+              <span>导出 JSON</span>
+            </button>
+            <button type="button" class="btn" :disabled="busy" @click="fileInput?.click()">
+              <VsIcon name="upload" :size="12" />
+              <span>导入 JSON</span>
+            </button>
+            <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importConfig">
+          </div>
         </div>
       </section>
     </template>

@@ -1,4 +1,5 @@
-from .base import PlatformRuntimeConfig
+from ..models import Platform
+from .base import InputMode, PlatformRuntimeConfig
 from .bilibili import BilibiliAdapter
 from .douyin import DouyinAdapter
 from .douyu import DouyuAdapter
@@ -15,14 +16,18 @@ class AdapterRegistry:
     def get(self, platform):
         return self.adapters[platform]
 
-    def identify(self, raw_input, platform_hint=None):
+    def identify(self, raw_input, platform_hint=None, input_mode: InputMode = "auto"):
         if platform_hint is not None:
             return self.get(platform_hint)
         for adapter in self.adapters.values():
             if adapter.can_handle(raw_input):
                 return adapter
-        raise ValueError("无法识别直播平台，请输入支持的直播链接或选择平台后输入房号")
+        if input_mode == "uid":
+            return self.get(Platform.BILIBILI)
+        if input_mode == "douyin_id":
+            return self.get(Platform.DOUYIN)
+        raise ValueError("无法识别直播平台，请粘贴支持的链接或先选择平台")
 
-    async def resolve(self, raw_input, platform_hint=None, client=None, config=None):
-        adapter = self.identify(raw_input, platform_hint)
-        return await adapter.resolve_target(raw_input, config or PlatformRuntimeConfig(), client)
+    async def resolve(self, raw_input, platform_hint=None, client=None, config=None, *, input_mode: InputMode = "auto"):
+        adapter = self.identify(raw_input, platform_hint, input_mode)
+        return await adapter.resolve_target(raw_input, config or PlatformRuntimeConfig(), client, input_mode=input_mode)

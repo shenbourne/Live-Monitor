@@ -1,8 +1,10 @@
 import sqlite3
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..adapters.base import InputMode
 from ..db import read_all, read_one, update_row
 from ..models import Platform, utc_now
 from ..monitor.state_machine import close_session
@@ -12,13 +14,14 @@ router = APIRouter()
 STREAMER_COLUMNS = {
     "id", "platform", "room_id", "room_url", "nickname", "alias", "group_name", "enabled", "notify_enabled",
     "live_status", "health_status", "last_error", "checked_at", "title", "category", "cover_url", "avatar_url",
-    "viewer_count", "live_started_at", "channel_ids",
+    "viewer_count", "live_started_at", "last_ended_at", "channel_ids",
 }
 
 
 class ResolveInput(BaseModel):
     raw_input: str = Field(max_length=2048)
     platform: Platform | None = None
+    input_mode: InputMode = "auto"
 
 
 class StreamerInput(BaseModel):
@@ -26,6 +29,7 @@ class StreamerInput(BaseModel):
     raw_input: str | None = Field(default=None, max_length=2048)
     platform: Platform | None = None
     room_id: str | None = Field(default=None, max_length=64)
+    input_mode: InputMode = "auto"
     room_url: str | None = Field(default=None, max_length=2048)
     nickname: str | None = Field(default=None, max_length=200)
     alias: str | None = Field(default=None, max_length=200)
@@ -45,8 +49,19 @@ async def streamer_rows(connection, identifier=None):
     bindings = {}
     for binding in await read_all(connection, f"SELECT * FROM streamer_channels{binding_condition} ORDER BY channel_id", params):
         bindings.setdefault(binding["streamer_id"], []).append(binding["channel_id"])
+    session_condition = " AND streamer_id=?" if identifier is not None else ""
+    last_ended = {
+        session["streamer_id"]: session["last_ended_at"]
+        for session in await read_all(
+            connection,
+            f"""SELECT streamer_id, MAX(ended_at) AS last_ended_at FROM live_sessions
+                WHERE ended_at IS NOT NULL{session_condition} GROUP BY streamer_id""",
+            params,
+        )
+    }
     for row in rows:
         row["channel_ids"] = bindings.get(row["id"], [])
+        row["last_ended_at"] = last_ended.get(row["id"])
         for column in ("enabled", "notify_enabled"):
             row[column] = bool(row[column])
     return [{key: value for key, value in row.items() if key in STREAMER_COLUMNS} for row in rows]
@@ -68,6 +83,7 @@ async def target_values(state, payload, old=None):
     room_url = data.pop("room_url", None)
     room_id = data.pop("room_id", None)
     raw_input = data.pop("raw_input", None)
+    input_mode = data.pop("input_mode", "auto")
     supplied = payload.model_fields_set & {"raw_input", "room_url", "room_id", "platform"}
     if not supplied and old:
         return data
@@ -77,8 +93,9 @@ async def target_values(state, payload, old=None):
     if target is None:
         raise HTTPException(400, "请输入直播链接或房号")
     try:
-        adapter = state.registry.identify(target, platform)
-        resolved = await adapter.parse_target(target.strip(), state.client)
+        adapter = state.registry.identify(target, platform, input_mode)
+        config = await state.engine.platform_config(adapter.platform)
+        resolved = await adapter.parse_target(target.strip(), state.client, input_mode=input_mode, config=config)
         if room_url is not None and room_url != target:
             alternate = await adapter.parse_target(room_url.strip(), state.client)
             if alternate.room_id != resolved.room_id:
@@ -87,6 +104,8 @@ async def target_values(state, payload, old=None):
             raise ValueError("房号与直播链接不匹配")
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
+    if resolved.nickname and "nickname" not in data:
+        data["nickname"] = resolved.nickname
     return {**data, "platform": resolved.platform, "room_id": resolved.room_id, "room_url": resolved.room_url}
 
 
@@ -124,9 +143,15 @@ async def list_streamers(request: Request):
 
 @router.get("/status/summary")
 async def summary(request: Request):
-    async with request.app.state.db.connect() as connection:
+    state = request.app.state
+    async with state.db.connect() as connection:
         rows = await streamer_rows(connection)
         health = await read_all(connection, "SELECT * FROM platform_runtime")
+    checked_at = [row["checked_at"] for row in rows if row["checked_at"]]
+    scheduler_last_poll_at = getattr(getattr(state, "scheduler", None), "last_poll_at", None)
+    if scheduler_last_poll_at:
+        checked_at.append(scheduler_last_poll_at)
+    last_poll_at = max(checked_at, key=datetime.fromisoformat, default=None)
     live = [row for row in rows if row["live_status"] == "live"]
     platforms = {}
     for runtime in health:
@@ -136,7 +161,7 @@ async def summary(request: Request):
             **runtime, "total": len(members), "live": sum(row["live_status"] == "live" for row in members),
         }
     return {
-        "total": len(rows), "live": len(live), "live_streamers": live, "platforms": platforms,
+        "total": len(rows), "live": len(live), "live_streamers": live, "platforms": platforms, "last_poll_at": last_poll_at,
         "alerts": sum(row["health_status"] != "healthy" and row["enabled"] for row in rows)
         + sum(runtime["health_status"] != "healthy" for runtime in health),
     }
@@ -146,9 +171,9 @@ async def summary(request: Request):
 async def resolve(payload: ResolveInput, request: Request):
     state = request.app.state
     try:
-        adapter = state.registry.identify(payload.raw_input, payload.platform)
+        adapter = state.registry.identify(payload.raw_input, payload.platform, payload.input_mode)
         config = await state.engine.platform_config(adapter.platform)
-        return await state.registry.resolve(payload.raw_input, adapter.platform, state.client, config)
+        return await state.registry.resolve(payload.raw_input, adapter.platform, state.client, config, input_mode=payload.input_mode)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -166,7 +191,12 @@ async def create_streamer(payload: StreamerInput, request: Request):
 
 @router.post("/streamers/check-all")
 async def check_all(request: Request):
-    return await request.app.state.engine.check_all()
+    state = request.app.state
+    results = await state.engine.check_all()
+    scheduler = getattr(state, "scheduler", None)
+    if scheduler is not None and any(result.checked for result in results):
+        scheduler.last_poll_at = utc_now().isoformat()
+    return results
 
 
 @router.post("/streamers/{identifier}/check")

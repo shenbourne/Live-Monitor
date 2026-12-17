@@ -1,7 +1,17 @@
 export const platforms = {
   bilibili: '哔哩哔哩', huya: '虎牙', douyu: '斗鱼', douyin: '抖音',
 } as const
+export const platformShort = {
+  bilibili: 'B站', huya: '虎牙', douyu: '斗鱼', douyin: '抖音',
+} as const
 export type Platform = keyof typeof platforms
+export type InputMode = 'auto' | 'room_id' | 'uid' | 'douyin_id'
+
+export interface StreamerInput {
+  raw_input: string
+  platform: Platform | null
+  input_mode: InputMode
+}
 
 export const channelTypes = {
   wecom: '企业微信', feishu: '飞书', dingtalk: '钉钉',
@@ -39,6 +49,7 @@ export interface Streamer extends Target {
   avatar_url: string | null
   viewer_count: number | null
   live_started_at: string | null
+  last_ended_at: string | null
 }
 
 export interface PlatformStatus {
@@ -53,6 +64,7 @@ export interface Summary {
   total: number
   live: number
   alerts: number
+  last_poll_at: string | null
   platforms: Record<Platform, PlatformStatus>
 }
 
@@ -89,13 +101,15 @@ export interface Session {
 }
 
 export interface PlatformSettings {
-  poll_interval: number
+  poll_interval?: number
   max_backoff: number
   cookie: string | null
   user_agent: string | null
 }
 
 export interface Settings {
+  poll_interval: number
+  request_timeout: number
   online_confirmations: number
   offline_confirmations: number
   startup_silent_first_poll: boolean
@@ -115,6 +129,54 @@ export interface AuthState {
 
 export function showDate(value: string | null) {
   return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
+}
+
+export function showTimeShort(value: string | null) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+export function showEndedTime(value: string | null) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  const now = new Date()
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  if (
+    d.getFullYear() === now.getFullYear()
+    && d.getMonth() === now.getMonth()
+    && d.getDate() === now.getDate()
+  ) {
+    return `${hh}:${mm}`
+  }
+  const mo = String(d.getMonth() + 1).padStart(2, '0')
+  const da = String(d.getDate()).padStart(2, '0')
+  return `${mo}-${da} ${hh}:${mm}`
+}
+
+export function showTimeFull(value: string | null) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  const now = new Date()
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  if (
+    d.getFullYear() === now.getFullYear()
+    && d.getMonth() === now.getMonth()
+    && d.getDate() === now.getDate()
+  ) {
+    return `${hh}:${mm}:${ss}`
+  }
+  const mo = String(d.getMonth() + 1).padStart(2, '0')
+  const da = String(d.getDate()).padStart(2, '0')
+  return `${mo}-${da} ${hh}:${mm}`
 }
 
 export function showDuration(seconds: number) {

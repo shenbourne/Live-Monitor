@@ -3,7 +3,8 @@ import logging
 import random
 from datetime import datetime
 
-from ..models import Platform, utc_now
+from ..db import get_setting
+from ..models import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -14,49 +15,59 @@ class PollScheduler:
         self.db = db
         self.jitter = jitter
         self.tasks = []
+        self.last_poll_at: str | None = None
+        self._lifecycle_lock = asyncio.Lock()
 
     async def start(self):
-        if self.tasks:
-            return
-        rows = await self.db.fetchall("SELECT id FROM streamers WHERE enabled=1")
-        self.engine.startup_pending.update(row["id"] for row in rows)
-        self.tasks = [asyncio.create_task(self.poll_platform(platform), name=f"poll-{platform}") for platform in Platform]
+        async with self._lifecycle_lock:
+            if self.tasks:
+                return
+            rows = await self.db.fetchall("SELECT id FROM streamers WHERE enabled=1")
+            self.engine.startup_pending.update(row["id"] for row in rows)
+            self.tasks = [asyncio.create_task(self.poll_all(), name="poll-all")]
 
     async def stop(self):
-        for task in self.tasks:
-            task.cancel()
-        await asyncio.gather(*self.tasks, return_exceptions=True)
-        self.tasks.clear()
+        async with self._lifecycle_lock:
+            for task in self.tasks:
+                task.cancel()
+            await asyncio.gather(*self.tasks, return_exceptions=True)
+            self.tasks.clear()
 
     async def poll_one(self, streamer_id):
         await asyncio.sleep(random.uniform(0, self.jitter))
         try:
-            await self.engine.check_streamer(streamer_id, scheduled=True)
+            result = await self.engine.check_streamer(streamer_id, scheduled=True)
+            return result.checked
         except LookupError:
-            pass
+            return False
         except Exception:
             logger.error("Scheduled poll failed for streamer %d", streamer_id)
+            return False
 
-    async def poll_platform(self, platform):
+    async def poll_all(self):
         loop = asyncio.get_running_loop()
-        next_poll = loop.time()
+        last_finished = None
         while True:
             try:
-                config = await self.db.fetchone(
-                    """SELECT poll_interval,backoff_until FROM platform_settings
-                       JOIN platform_runtime USING (platform) WHERE platform=?""",
-                    (platform,),
-                )
-                until = config["backoff_until"]
-                backoff = (datetime.fromisoformat(until) - utc_now()).total_seconds() if until else 0
-                if next_poll <= loop.time() and backoff <= 0:
+                async with self.db.connect() as connection:
+                    poll_interval = await get_setting(connection, "poll_interval")
+                if last_finished is None or last_finished + poll_interval <= loop.time():
                     rows = await self.db.fetchall(
-                        "SELECT id FROM streamers WHERE platform=? AND enabled=1 ORDER BY id", (platform,),
+                        """SELECT streamers.id, platform_runtime.backoff_until FROM streamers
+                           JOIN platform_runtime USING (platform)
+                           WHERE streamers.enabled=1 ORDER BY streamers.id""",
                     )
-                    await asyncio.gather(*(self.poll_one(row["id"]) for row in rows))
-                    next_poll = loop.time() + (config["poll_interval"] if rows else 2)
-                wait_for = min(2, max(0.05, next_poll - loop.time(), backoff))
+                    now = utc_now()
+                    eligible_rows = [
+                        row for row in rows if not row["backoff_until"]
+                        or datetime.fromisoformat(row["backoff_until"]) <= now
+                    ]
+                    checked = await asyncio.gather(*(self.poll_one(row["id"]) for row in eligible_rows))
+                    if any(checked):
+                        self.last_poll_at = utc_now().isoformat()
+                    last_finished = loop.time()
+                wait_for = min(2, max(0.05, last_finished + poll_interval - loop.time()))
             except Exception:
-                logger.error("Polling loop failed for platform %s", platform)
+                logger.error("Polling loop failed")
                 wait_for = 2
             await asyncio.sleep(wait_for)

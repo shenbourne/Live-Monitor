@@ -1,5 +1,6 @@
 from contextlib import AsyncExitStack
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -59,8 +60,9 @@ async def import_config(backup: Backup, request: Request):
         for row in existing:
             if (row["platform"], row["room_id"]) in keys:
                 await locks.enter_async_context(state.engine.streamer_lock(row["id"]))
+        await locks.enter_async_context(state.settings_lock)
         async with state.db.transaction() as connection:
-            await write_monitor_settings(connection, backup.settings, state.secret_box)
+            timeout_value = await write_monitor_settings(connection, backup.settings, state.secret_box)
             id_map = {}
             used_ids = set()
             for channel in backup.channels:
@@ -81,4 +83,5 @@ async def import_config(backup: Backup, request: Request):
                 if values.get("channel_ids") is not None:
                     values["channel_ids"] = [id_map[identifier] for identifier in values["channel_ids"]]
                 await write_streamer(connection, values, old)
+        state.client.timeout = httpx.Timeout(timeout_value)
     return {"streamers": len(inputs), "channels": len(backup.channels)}

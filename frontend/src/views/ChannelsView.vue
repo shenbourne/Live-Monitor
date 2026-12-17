@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { api, messageFrom } from '../api/client'
 import { channelTypes, eventNames, showDate, type Channel, type Delivery } from '../types'
 import ChannelModal from '../components/ChannelModal.vue'
+import VsIcon from '../components/VsIcon.vue'
 
 const channels = ref<Channel[]>([])
 const logs = ref<Delivery[]>([])
@@ -68,47 +69,124 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="stack page">
-    <div class="heading-row"><h1>通知渠道</h1><button class="primary" @click="edit()">＋ 添加渠道</button></div>
-    <p v-if="error" class="message error" role="alert">{{ error }}</p>
-    <p v-if="result" class="message success" role="status">{{ result }}</p>
-    <p v-if="loading" class="panel empty">正在加载渠道…</p>
-    <p v-else-if="!channels.length" class="panel empty">还没有通知渠道。</p>
-    <div v-else class="stack small">
-      <article v-for="channel in channels" :key="channel.id" class="panel list-row">
-        <div>
-          <div class="action-row"><strong>{{ channel.name }}</strong><span class="status">{{ channelTypes[channel.type] }}</span>
-            <span class="status" :class="{ green: channel.enabled }">{{ channel.enabled ? '已启用' : '已停用' }}</span>
-          </div>
-          <small class="muted">{{ channel.events.map(event => eventNames[event]).join(' · ') || '未订阅事件' }}</small>
+  <section class="stack">
+    <div class="page-head">
+      <div>
+        <div class="row-inline">
+          <h1 class="page-title">通知渠道</h1>
+          <span class="section-count">{{ channels.length }}</span>
         </div>
-        <div class="action-row">
-          <button :disabled="pending === channel.id" @click="apply(channel, 'test')">{{ pending === channel.id ? '处理中…' : '测试发送' }}</button>
-          <button class="quiet" @click="edit(channel)">编辑</button>
-          <button class="quiet" :disabled="pending === channel.id" @click="apply(channel, 'toggle')">{{ channel.enabled ? '停用' : '启用' }}</button>
-          <button class="quiet danger-text" :disabled="pending === channel.id" @click="apply(channel, 'delete')">删除</button>
+        <p class="page-subtitle">配置开播、下播或标题变更时的消息推送渠道与投递记录</p>
+      </div>
+      <button type="button" class="btn primary" @click="edit()">
+        <VsIcon name="plus" :size="14" />
+        <span>添加渠道</span>
+      </button>
+    </div>
+
+    <div v-if="error" class="banner error" role="alert">
+      <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
+    </div>
+    <div v-if="result" class="banner success" role="status">
+      <span class="banner-body"><VsIcon name="check" :size="14" />{{ result }}</span>
+    </div>
+
+    <div v-if="loading" class="empty-state">正在加载渠道…</div>
+    <div v-else-if="!channels.length" class="empty-state">
+      <VsIcon name="bell" :size="24" />
+      <h2>还没有配置通知渠道</h2>
+      <p class="hint">支持企业微信、飞书、钉钉、Telegram Bot、通用 Webhook 与 SMTP 邮件。</p>
+      <button type="button" class="btn primary" @click="edit()">
+        <VsIcon name="plus" :size="13" />
+        <span>添加第一个渠道</span>
+      </button>
+    </div>
+
+    <div v-else class="panel">
+      <div class="panel-header">
+        <h2><VsIcon name="bell" :size="14" />已配置渠道</h2>
+        <span class="mono hint">{{ channels.filter(c => c.enabled).length }} / {{ channels.length }} 启用</span>
+      </div>
+      <article v-for="channel in channels" :key="channel.id" class="channel-row">
+        <div class="offline-main">
+          <div class="row-inline">
+            <strong class="streamer-title-name">{{ channel.name }}</strong>
+            <span class="tag">{{ channelTypes[channel.type] }}</span>
+            <span class="tag" :class="{ live: channel.enabled }">{{ channel.enabled ? '已启用' : '已停用' }}</span>
+          </div>
+          <span class="hint">
+            订阅事件：{{ channel.events.map(event => eventNames[event]).join(' · ') || '未订阅事件' }}
+          </span>
+        </div>
+
+        <div class="row-inline">
+          <button type="button" class="btn sm" :disabled="pending === channel.id" @click="apply(channel, 'test')">
+            <VsIcon name="play" :size="11" />
+            <span>{{ pending === channel.id ? '处理中…' : '测试发送' }}</span>
+          </button>
+          <button type="button" class="btn ghost sm" @click="edit(channel)">
+            <VsIcon name="edit" :size="12" />
+            <span>编辑</span>
+          </button>
+          <button type="button" class="btn ghost sm" :disabled="pending === channel.id" @click="apply(channel, 'toggle')">
+            {{ channel.enabled ? '停用' : '启用' }}
+          </button>
+          <button type="button" class="btn ghost sm danger" :disabled="pending === channel.id" @click="apply(channel, 'delete')">
+            删除
+          </button>
         </div>
       </article>
     </div>
-    <div class="heading-row"><h2>最近推送日志</h2><button @click="offset = 0; loadLogs()">刷新日志</button></div>
-    <div class="panel table-wrap">
-      <table>
-        <thead><tr><th>时间</th><th>渠道</th><th>主播</th><th>事件</th><th>结果</th><th>耗时</th><th>详情</th></tr></thead>
-        <tbody>
-          <tr v-for="log in logs" :key="log.id">
-            <td>{{ showDate(log.created_at) }}</td><td>{{ log.channel_name }}</td><td>{{ log.streamer_name || '—' }}</td>
-            <td>{{ eventNames[log.event_type] }}</td><td :class="log.status === 'success' ? 'green' : 'danger-text'">
-              {{ log.status === 'success' ? '成功' : '失败' }} · {{ log.attempt }}
-            </td><td>{{ log.duration_ms }} ms</td><td>{{ log.error_message || '—' }}</td>
-          </tr>
-          <tr v-if="!logs.length"><td colspan="7" class="table-empty">当前没有投递日志</td></tr>
-        </tbody>
-      </table>
+
+    <!-- Output / Delivery Logs -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2><VsIcon name="history" :size="15" />推送投递日志</h2>
+        <button type="button" class="btn sm" @click="offset = 0; loadLogs()">
+          <VsIcon name="refresh" :size="12" />
+          <span>刷新日志</span>
+        </button>
+      </div>
+      <div class="table-wrap">
+        <table class="vs-table">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>渠道</th>
+              <th>主播</th>
+              <th>事件</th>
+              <th>结果</th>
+              <th>耗时</th>
+              <th>详情</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="log in logs" :key="log.id">
+              <td class="mono">{{ showDate(log.created_at) }}</td>
+              <td>{{ log.channel_name }}</td>
+              <td>{{ log.streamer_name || '—' }}</td>
+              <td><span class="tag">{{ eventNames[log.event_type] }}</span></td>
+              <td>
+                <span class="tag" :class="log.status === 'success' ? 'live' : 'danger'">
+                  {{ log.status === 'success' ? '成功' : '失败' }} · #{{ log.attempt }}
+                </span>
+              </td>
+              <td class="mono">{{ log.duration_ms }} ms</td>
+              <td class="hint">{{ log.error_message || '—' }}</td>
+            </tr>
+            <tr v-if="!logs.length">
+              <td colspan="7" class="table-empty">当前没有投递日志</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
-    <div class="action-row footer-actions" v-if="offset || logs.length === limit">
-      <button :disabled="!offset" @click="offset -= limit; loadLogs()">上一页</button>
-      <button :disabled="logs.length < limit" @click="offset += limit; loadLogs()">下一页</button>
+
+    <div v-if="offset || logs.length === limit" class="row-inline" style="justify-content: flex-end">
+      <button type="button" class="btn sm" :disabled="!offset" @click="offset -= limit; loadLogs()">上一页</button>
+      <button type="button" class="btn sm" :disabled="logs.length < limit" @click="offset += limit; loadLogs()">下一页</button>
     </div>
+
     <ChannelModal v-if="modal" :channel="editing" @close="modal = false" @saved="modal = false; load()" />
   </section>
 </template>

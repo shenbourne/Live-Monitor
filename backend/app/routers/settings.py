@@ -2,11 +2,12 @@ import asyncio
 import re
 import secrets
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..crypto import hash_password, token_digest
-from ..db import DEFAULT_SETTINGS, get_settings, read_all, read_one, set_setting, update_row
+from ..db import DEFAULT_SETTINGS, get_setting, get_settings, read_all, read_one, set_setting, update_row
 from ..models import Platform
 
 router = APIRouter(prefix="/settings")
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/settings")
 
 class PlatformSettingsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    poll_interval: int = Field(default=60, ge=5, le=86400)
+    poll_interval: int | None = Field(default=None, ge=5, le=86400)
     max_backoff: int = Field(default=1800, ge=5, le=86400)
     cookie: str | None = Field(default=None, max_length=65536, repr=False)
     user_agent: str | None = Field(default=None, max_length=512)
@@ -22,6 +23,8 @@ class PlatformSettingsInput(BaseModel):
 
 class MonitorSettingsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    poll_interval: int = Field(default=DEFAULT_SETTINGS["poll_interval"], ge=5, le=86400)
+    request_timeout: int = Field(default=DEFAULT_SETTINGS["request_timeout"], ge=1, le=120)
     online_confirmations: int = Field(default=1, ge=1, le=20)
     offline_confirmations: int = Field(default=2, ge=1, le=20)
     startup_silent_first_poll: bool = True
@@ -36,7 +39,7 @@ class SettingsInput(MonitorSettingsInput):
 
 async def read_monitor_settings(connection, box, *, reveal=False):
     settings = await get_settings(connection)
-    result = {key: settings[key] for key in DEFAULT_SETTINGS}
+    result = {**DEFAULT_SETTINGS, **{key: settings[key] for key in DEFAULT_SETTINGS.keys() & settings.keys()}}
     result["platforms"] = {}
     for row in await read_all(connection, "SELECT * FROM platform_settings"):
         platform = row.pop("platform")
@@ -52,6 +55,8 @@ async def write_monitor_settings(connection, payload, box):
         await set_setting(connection, key, data[key])
     for platform, values in data.get("platforms", {}).items():
         stored = await read_one(connection, "SELECT * FROM platform_settings WHERE platform=?", (platform,))
+        if values.get("poll_interval") is None:
+            values.pop("poll_interval", None)
         cookie = values.pop("cookie", None)
         changed = "user_agent" in values and stored["user_agent"] != values["user_agent"]
         if not box.is_masked_or_empty(cookie):
@@ -66,6 +71,9 @@ async def write_monitor_settings(connection, payload, box):
         await update_row(connection, "platform_settings", "platform", platform, values)
         if changed:
             await update_row(connection, "platform_runtime", "platform", platform, {"backoff_until": None})
+    if "poll_interval" in data:
+        await connection.execute("UPDATE platform_settings SET poll_interval=?", (data["poll_interval"],))
+    return await get_setting(connection, "request_timeout")
 
 
 async def settings_snapshot(state):
@@ -91,10 +99,12 @@ async def update_settings(payload: SettingsInput, request: Request):
     password_hash = None
     if password_change and payload.access_password:
         password_hash = await asyncio.to_thread(hash_password, payload.access_password)
-    async with state.db.transaction() as connection:
-        await write_monitor_settings(connection, payload, state.secret_box)
-        if password_change:
-            await set_setting(connection, "password_hash", password_hash)
+    async with state.settings_lock:
+        async with state.db.transaction() as connection:
+            timeout_value = await write_monitor_settings(connection, payload, state.secret_box)
+            if password_change:
+                await set_setting(connection, "password_hash", password_hash)
+        state.client.timeout = httpx.Timeout(timeout_value)
     return await settings_snapshot(state)
 
 

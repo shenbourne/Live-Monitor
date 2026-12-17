@@ -1,12 +1,76 @@
+import re
+
 import httpx
 
 from ..models import FetchOutcome, Platform
-from .base import FetchResult, PlatformAdapter, as_int, failure, first_image, started_at
+from .base import (
+    FetchResult, InputMode, PlatformAdapter, PlatformRuntimeConfig, ResolvedStreamer,
+    as_int, failure, first_image, split_target, started_at,
+)
 
 
 class BilibiliAdapter(PlatformAdapter):
     platform = Platform.BILIBILI
     host = "live.bilibili.com"
+    space_host = "space.bilibili.com"
+
+    def can_handle(self, raw_input):
+        try:
+            return split_target(raw_input.strip()).hostname in {self.host, self.space_host}
+        except ValueError:
+            return False
+
+    async def parse_target(self, raw_input, client, *, input_mode: InputMode = "auto", config=None):
+        if input_mode not in {"auto", "room_id", "uid"}:
+            raise ValueError("哔哩哔哩支持直播间号或用户 UID")
+        if self.can_handle(raw_input):
+            parts = split_target(raw_input)
+            if parts.hostname == self.host:
+                return await super().parse_target(raw_input, client)
+            uid = self.extract_room(parts)
+        elif input_mode == "uid":
+            uid = raw_input
+        else:
+            return await super().parse_target(raw_input, client, input_mode=input_mode)
+        if not re.fullmatch(self.room_pattern, uid) or not uid.strip("0"):
+            raise ValueError("请输入有效的纯数字 B 站用户 UID")
+        return await self.resolve_uid(str(int(uid)), config or PlatformRuntimeConfig(), client)
+
+    async def resolve_uid(self, uid, config, client):
+        headers = config.headers(f"https://{self.space_host}/{uid}")
+        api_host = "https://api.live.bilibili.com"
+        master = await self.uid_data(client, f"{api_host}/live_user/v1/Master/info", {"uid": uid}, headers)
+        room_id = (master or {}).get("room_id")
+        info = (master or {}).get("info")
+        nickname = info.get("uname") if isinstance(info, dict) else None
+        statuses = None
+        if room_id is None or (as_int(room_id) and not nickname):
+            statuses = await self.uid_data(
+                client, f"{api_host}/room/v1/Room/get_status_info_by_uids", {"uids[]": uid}, headers,
+            )
+            if statuses is not None:
+                status = statuses.get(uid) or {}
+                if isinstance(status, dict):
+                    room_id = status.get("room_id", room_id)
+                    nickname = nickname or status.get("uname")
+        if room_id is None and master is None and statuses is None:
+            raise ValueError("暂时无法查询 B 站用户 UID，请稍后重试或粘贴直播间链接")
+        if as_int(room_id) in {0, None}:
+            raise ValueError("该 B 站用户尚未开通直播间")
+        room_id = self.validated_room(str(room_id))
+        return ResolvedStreamer(platform=self.platform, room_id=room_id, room_url=self.room_url(room_id), nickname=nickname)
+
+    @staticmethod
+    async def uid_data(client, url, params, headers):
+        try:
+            response = await client.get(url, params=params, headers=headers, follow_redirects=False)
+            if response.is_success:
+                payload = response.json()
+                if isinstance(payload, dict) and payload.get("code") == 0 and isinstance(payload.get("data"), dict):
+                    return payload["data"]
+        except (httpx.RequestError, ValueError):
+            pass
+        return None
 
     async def fetch(self, room_id, config, client):
         room_url = self.room_url(room_id)
