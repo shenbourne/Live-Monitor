@@ -11,5 +11,7 @@ backend/app/**/__pycache__/
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts
+!frontend/public/
+!frontend/public/favicon.svg
 !frontend/src/
 !frontend/src/**

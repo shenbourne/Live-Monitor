@@ -43,7 +43,7 @@ sh scripts/build-fpk.sh
 
 在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置镜像地址与访问密码。应用桌面图标在浏览器打开看板，状态数据保存在 fnOS 的应用数据目录。
 
-在线安装可使用默认的 `shenbourne/live-monitor:latest` 或填写镜像代理地址。离线安装时，先将镜像包导入 fnOS 的 Docker，再在向导中填写导入的版本标签（如 `shenbourne/live-monitor:1.0.0`）。Compose 的 `pull_policy: missing` 会复用已有的版本标签，对 `latest` 仍会尝试拉取。
+在线安装可使用默认的 `shenbourne/live-monitor:latest` 或填写镜像代理地址。离线安装时，先将镜像包导入 fnOS 的 Docker，再在向导中填写导入的版本标签（如 `shenbourne/live-monitor:1.1.0`）。Compose 的 `pull_policy: missing` 会复用已有的版本标签，对 `latest` 仍会尝试拉取。
 
 ## 使用
 

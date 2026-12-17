@@ -86,9 +86,7 @@ onUnmounted(() => {
       <div class="topbar-inner">
         <div class="brand-cluster">
           <RouterLink class="brand-link" to="/rooms">
-            <span class="brand-mark" aria-hidden="true">
-              <VsIcon name="bell" :size="18" />
-            </span>
+            <img class="brand-mark" src="/favicon.svg" alt="" aria-hidden="true">
             <span class="brand-copy">
               <strong>直播开播通知</strong>
               <small>B站 · 抖音 · 斗鱼 · 虎牙</small>

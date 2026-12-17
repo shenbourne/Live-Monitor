@@ -269,13 +269,9 @@ textarea {
 }
 
 .brand-mark {
-  display: inline-grid;
-  place-items: center;
+  display: block;
   width: 36px;
   height: 36px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: #ffffff;
   flex: none;
 }
 
