@@ -1,5 +1,7 @@
+import asyncio
 import json
 import re
+from hashlib import sha256
 from urllib.parse import quote, urljoin
 
 import httpx
@@ -17,6 +19,7 @@ DOUYIN_CONTROL_ERROR = (
 DOUYIN_REQUEST_ERROR = "抖音用户查询暂时无法完成，请稍后重试或使用直播间链接"
 DOUYIN_ROOM_ERROR = "该抖音用户未提供可用直播间号，请粘贴直播间链接"
 CONTROL_MARKERS = re.compile(r"captcha|login|登录|验证码|安全验证|verify", re.IGNORECASE)
+CONTROL_PAGE_TITLE = re.compile(r"<title\b[^>]*>[^<]*(?:captcha|验证码|安全验证|请登录)", re.IGNORECASE)
 FLIGHT_CHUNK = re.compile(r'self\.__pace_f\.push\s*\(\s*\[\s*1\s*,\s*(?=")')
 ROOM_INFO_KEY = re.compile(r'"roomInfo"\s*:\s*')
 LIVE_PAGE_MARKERS = re.compile(r'\\?"roomInfo\\?"\s*:\s*\{|<title\b[^>]*>[^<]*抖音直播', re.IGNORECASE)
@@ -58,6 +61,16 @@ class DouyinAdapter(PlatformAdapter):
     short_host = "v.douyin.com"
     user_host = "www.douyin.com"
     room_pattern = r"(?!\.{1,2}$)[A-Za-z0-9_.]{1,64}"
+
+    def __init__(self, client=None):
+        super().__init__(client)
+        self.cookie_lock = asyncio.Lock()
+        self.cookie_reset = asyncio.Event()
+        self.cookie_fingerprint = None
+        self.live_cookies = httpx.Cookies()
+
+    def reset_session(self):
+        self.cookie_reset.set()
 
     def can_handle(self, raw_input):
         try:
@@ -174,7 +187,7 @@ class DouyinAdapter(PlatformAdapter):
     @staticmethod
     async def user_api(client, url, params, headers):
         try:
-            response = await client.get(url, params=params, headers=headers, follow_redirects=False)
+            response = await DouyinAdapter.get(client, url, params=params, headers=headers)
         except httpx.RequestError:
             raise ValueError(DOUYIN_REQUEST_ERROR) from None
         blocked_codes = {401, 403, 412, 429, 20003}
@@ -210,7 +223,7 @@ class DouyinAdapter(PlatformAdapter):
                 raise ValueError("抖音短链接格式无效")
             short_url = f"https://{self.short_host}{parts.path}"
             try:
-                response = await client.get(short_url, follow_redirects=False)
+                response = await self.get(client, short_url)
             except httpx.RequestError:
                 raise ValueError("抖音短链接暂时无法访问，请输入房号") from None
             if response.status_code in {401, 403, 412, 429}:
@@ -225,10 +238,64 @@ class DouyinAdapter(PlatformAdapter):
                 raise ValueError("抖音短链接未指向有效直播间")
         raise ValueError("无法解析抖音短链接，请输入房号")
 
+    @staticmethod
+    async def get(client, url, *, headers=None, params=None, timeout=httpx.USE_CLIENT_DEFAULT, cookies=None):
+        request = client.build_request("GET", url, params=params, headers=headers, timeout=timeout)
+        if not headers or "Cookie" not in headers:
+            request.headers.pop("Cookie", None)
+        if cookies is not None:
+            cookies.set_cookie_header(request)
+            if header := request.headers.get("Cookie"):
+                values = dict(part.strip().split("=", 1) for part in header.split(";") if "=" in part)
+                request.headers["Cookie"] = "; ".join(f"{key}={value}" for key, value in values.items())
+        return await client.send(request, follow_redirects=False)
+
+    async def bootstrap_cookies(self, client, headers, timeout):
+        try:
+            return await asyncio.wait_for(
+                self.get(client, f"https://{self.host}/", headers=headers, timeout=timeout),
+                timeout=timeout,
+            )
+        except Exception:
+            return None
+
+    async def live_get(self, client, url, config, referer, *, params=None, bootstrap=False):
+        configured = config.cookie or ""
+        fingerprint = sha256(configured.encode()).digest()
+        headers = config.headers(referer)
+        headers.pop("Cookie", None)
+        async with self.cookie_lock:
+            if self.cookie_reset.is_set() or fingerprint != self.cookie_fingerprint:
+                self.cookie_reset.clear()
+                self.live_cookies.clear()
+                self.cookie_fingerprint = fingerprint
+                for part in configured.split(";"):
+                    key, separator, value = part.strip().partition("=")
+                    if key and separator:
+                        self.live_cookies.set(key, value, domain=self.host)
+            self.live_cookies.jar.clear_expired_cookies()
+            if bootstrap and not configured and not self.live_cookies:
+                response = await self.bootstrap_cookies(client, headers, min(2, config.request_timeout / 2))
+                if response is not None:
+                    self.live_cookies.extract_cookies(response)
+                    html = response.text
+                    if (
+                        response.status_code in {401, 403, 412, 429}
+                        or CONTROL_PAGE_TITLE.search(html)
+                        or (response.is_success and not LIVE_PAGE_MARKERS.search(html) and CONTROL_MARKERS.search(html))
+                        or CONTROL_MARKERS.search(response.headers.get("location", ""))
+                    ):
+                        return response
+            response = await self.get(
+                client, url, headers=headers, params=params, timeout=config.request_timeout, cookies=self.live_cookies,
+            )
+            self.live_cookies.extract_cookies(response)
+            return response
+
     async def room_page(self, room_id, config, client):
         try:
-            response = await client.get(
-                self.room_url(room_id), headers=config.headers(f"https://{self.host}/"), follow_redirects=False,
+            response = await self.live_get(
+                client, self.room_url(room_id), config, f"https://{self.host}/", bootstrap=True,
             )
         except httpx.RequestError:
             return None, FetchOutcome.NETWORK_ERROR
@@ -239,7 +306,7 @@ class DouyinAdapter(PlatformAdapter):
             return None, error.outcome
 
         html = response.text
-        if not html.strip():
+        if not html.strip() or CONTROL_PAGE_TITLE.search(html):
             return None, FetchOutcome.AUTH_REQUIRED
         info = extract_room_info(html)
         if info is not None:
@@ -271,11 +338,10 @@ class DouyinAdapter(PlatformAdapter):
 
     async def fetch_webcast(self, room_id, config, client):
         room_url = self.room_url(room_id)
-        response = await client.get(
-            f"https://{self.host}/webcast/room/web/enter/",
+        response = await self.live_get(
+            client, f"https://{self.host}/webcast/room/web/enter/", config, room_url,
             params={"aid": "6383", "app_name": "douyin_web", "device_platform": "web", "web_rid": room_id,
                     "enter_from": "web_live", "live_id": "1", "browser_language": "zh-CN"},
-            headers=config.headers(room_url), follow_redirects=False,
         )
         if response.is_redirect:
             return failure(FetchOutcome.AUTH_REQUIRED)

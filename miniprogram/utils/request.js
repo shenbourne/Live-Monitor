@@ -38,7 +38,7 @@ function request(path, options) {
   if (connection.token) headers.Authorization = 'Bearer ' + connection.token
   return new Promise((resolve, reject) => wx.request({
     url: baseUrl + path, method: options.method || 'GET', data: options.data, header: headers,
-    timeout: 30000,
+    timeout: options.timeout || 30000,
     success(response) {
       const body = response.data
       const responseHeaders = response.header || {}

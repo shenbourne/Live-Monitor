@@ -23,7 +23,7 @@ export const eventNames = {
   stream_online: '开播', stream_offline: '下播', title_changed: '标题变更', monitor_alert: '监控异常', test: '测试',
 } as const
 export type EventType = keyof typeof eventNames
-export type Health = 'healthy' | 'degraded' | 'auth_required'
+export type Health = 'healthy' | 'degraded' | 'auth_required' | 'rate_limited'
 
 export interface Target {
   platform: Platform
@@ -66,6 +66,14 @@ export interface Summary {
   alerts: number
   last_poll_at: string | null
   platforms: Record<Platform, PlatformStatus>
+}
+
+export function isLiveCheckRestricted(streamer: Streamer, platform?: PlatformStatus) {
+  return streamer.live_status === 'live' && (
+    streamer.health_status === 'auth_required' || streamer.health_status === 'rate_limited'
+    || platform?.health_status === 'auth_required' || platform?.health_status === 'rate_limited'
+    || Boolean(platform?.backoff_until)
+  )
 }
 
 export interface Channel {

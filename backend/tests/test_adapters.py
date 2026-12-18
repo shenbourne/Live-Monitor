@@ -234,6 +234,8 @@ async def test_douyin_webcast_json_fallback():
 
     def handler(request):
         paths.append(request.url.path)
+        if request.url.path == "/":
+            return httpx.Response(404)
         if request.url.path == "/Qant53":
             return httpx.Response(200, text="<html></html>")
         assert request.url.params["web_rid"] == "Qant53"
@@ -245,9 +247,81 @@ async def test_douyin_webcast_json_fallback():
         result = await AdapterRegistry().get(Platform.DOUYIN).fetch(
             "Qant53", PlatformRuntimeConfig(), client,
         )
-    assert paths == ["/Qant53", "/webcast/room/web/enter/"]
+    assert paths == ["/", "/Qant53", "/webcast/room/web/enter/"]
     assert (result.outcome, result.is_live, result.streamer_name) == (FetchOutcome.OK, False, "Qsem")
     assert (result.category, result.viewer_count) == ("游戏", 5)
+
+
+async def test_douyin_visitor_session_rolls_and_resets_on_config_change():
+    cookies = []
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        cookies.append(request.headers.get("Cookie"))
+        if request.url.path == "/":
+            assert request.headers["User-Agent"] == "Example browser"
+            visitor = "first" if paths.count("/") == 1 else "fresh"
+            return httpx.Response(200, headers={"Set-Cookie": f"ttwid={visitor}; Domain=.douyin.com; Path=/; Secure"})
+        return httpx.Response(200, text=douyin_page({"room": {"status": 2}}), headers=[
+            ("Set-Cookie", "ttwid=rolled; Domain=.douyin.com; Path=/; Secure"),
+            ("Set-Cookie", "preference=fixture; Path=/; Secure"),
+        ])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = AdapterRegistry(client).get(Platform.DOUYIN)
+        anonymous = PlatformRuntimeConfig(user_agent="Example browser")
+        configured = PlatformRuntimeConfig(cookie="sessionid=fixture; ttwid=provided")
+        for config in (anonymous, anonymous, configured, configured, anonymous):
+            assert (await adapter.fetch_status({"room_id": "123"}, config)).outcome == FetchOutcome.OK
+
+    assert paths == ["/", "/123", "/123", "/123", "/123", "/", "/123"]
+    assert cookies == [
+        None, "ttwid=first", "ttwid=rolled; preference=fixture", "sessionid=fixture; ttwid=provided",
+        "sessionid=fixture; ttwid=rolled; preference=fixture", None, "ttwid=fresh",
+    ]
+
+
+@pytest.mark.parametrize("bootstrap_failure", ["unmocked", "timeout", "unavailable"])
+async def test_douyin_bootstrap_failure_keeps_room_request(bootstrap_failure):
+    async def handler(request):
+        if request.url.path == "/":
+            if bootstrap_failure == "unmocked":
+                raise AssertionError("no route mocked")
+            if bootstrap_failure == "timeout":
+                await asyncio.Future()
+            return httpx.Response(503)
+        assert "Cookie" not in request.headers
+        return httpx.Response(200, text=douyin_page({"room": {"status": 4}}))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await AdapterRegistry(client).get(Platform.DOUYIN).fetch_status(
+            {"room_id": "123"}, PlatformRuntimeConfig(request_timeout=1),
+        )
+
+    assert (result.outcome, result.is_live) == (FetchOutcome.OK, False)
+
+
+@pytest.mark.parametrize("challenge_path", ["/", "/123"])
+@pytest.mark.parametrize("html", ["<title>抖音直播 - 安全验证</title>", "<html>验证码 captcha</html>"])
+async def test_douyin_visitor_session_stops_at_verification(challenge_path, html):
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        headers = {"Set-Cookie": "ttwid=fixture; Path=/"}
+        if request.url.path == challenge_path:
+            return httpx.Response(200, headers=headers, text=html)
+        assert request.url.path == "/"
+        return httpx.Response(200, headers=headers, text="<title>抖音直播</title>")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await AdapterRegistry(client).get(Platform.DOUYIN).fetch_status(
+            {"room_id": "123"}, PlatformRuntimeConfig(),
+        )
+
+    assert result.outcome == FetchOutcome.AUTH_REQUIRED
+    assert paths == (["/"] if challenge_path == "/" else ["/", "/123"])
 
 
 async def test_bilibili_resolve_uid_and_not_streaming():

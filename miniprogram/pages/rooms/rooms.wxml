@@ -6,11 +6,11 @@
   <view class="filters"><view class="wrap"><view class="pill {{platform === '' ? 'active' : ''}}" data-platform="" bindtap="choosePlatform">全部</view><block wx:for="{{platforms}}" wx:key="key"><view wx:if="{{item.key}}" class="pill {{platform === item.key ? 'active' : ''}}" data-platform="{{item.key}}" bindtap="choosePlatform">{{item.name}}</view></block></view>
   <picker range="{{groups}}" bindchange="chooseGroup"><view class="group">分组：{{group || '全部分组'}} ▾</view></picker></view>
   <view wx:if="{{!filtered.length}}" class="empty">暂无直播间，点击右下角添加</view>
-  <view wx:for="{{filtered}}" wx:key="id" class="card room {{item.live_status === 'live' ? 'live' : ''}}" data-id="{{item.id}}" bindtap="openActions">
+  <view wx:for="{{filtered}}" wx:key="id" class="card room {{item.live_status === 'live' && item.status.tone !== 'restricted' ? 'live' : ''}}" data-id="{{item.id}}" bindtap="openActions">
     <view class="cover" style="background:{{item.color}}"><image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFill" data-id="{{item.id}}" binderror="imageError"/><text wx:else>{{item.platformName}}</text></view>
     <view class="room-body"><view class="row"><text class="name">{{item.alias || item.nickname || item.room_id}}</text><text class="badge">{{item.platformName}}</text></view>
       <view class="room-title">{{item.title || '暂无直播标题'}}</view>
-      <view class="row muted"><text>{{item.category || '未分类'}}{{item.viewer_count != null ? ' · 热度 ' + item.viewer_count : ''}}</text><text wx:if="{{!item.enabled}}">监控已暂停</text><text wx:elif="{{item.live_status === 'live'}}" class="online"><text class="dot"></text>直播中 {{item.duration}}</text><text wx:else>{{item.ended || (item.live_status === 'unknown' ? '状态未知' : '未开播')}}</text></view>
+      <view class="row muted"><text>{{item.category || '未分类'}}{{item.viewer_count != null ? ' · 热度 ' + item.viewer_count : ''}}</text><text class="{{item.status.tone}}"><text wx:if="{{item.status.tone === 'online'}}" class="dot"></text>{{item.status.label}}</text></view>
     </view>
   </view>
   <button class="fab" bindtap="add">＋</button>

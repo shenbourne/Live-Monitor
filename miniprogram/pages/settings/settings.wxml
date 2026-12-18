@@ -7,6 +7,26 @@
   <view class="field"><text class="label">下播确认次数（1–20）</text><input class="input" type="number" value="{{settings.offline_confirmations}}" data-field="offline_confirmations" bindinput="input"/></view>
   <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="save">保存监控设置</button>
 </view>
+<view class="section">平台 Cookie 配置</view>
+<view class="card" wx:if="{{settings}}">
+  <view class="wrap">
+    <button wx:for="{{cookiePlatforms}}" wx:key="key"
+      class="small-button {{cookiePlatform === item.key ? 'primary' : 'secondary'}}"
+      data-platform="{{item.key}}" bindtap="selectCookiePlatform" disabled="{{cookieBusy}}">
+      {{item.name}} · {{item.configured ? '已配置' : '未配置'}}
+    </button>
+  </view>
+  <view class="field">
+    <input class="input" password maxlength="-1" value="{{cookieDraft}}" bindinput="inputCookie"
+      disabled="{{cookieBusy || checking}}" placeholder="粘贴新 Cookie"/>
+  </view>
+  <view class="row cookie-actions">
+    <button class="primary small-button" bindtap="saveCookie" loading="{{cookieBusy}}" disabled="{{cookieBusy || checking}}">保存 Cookie</button>
+    <button class="danger small-button" bindtap="clearCookie" disabled="{{cookieBusy || checking}}">清空 Cookie</button>
+    <button wx:if="{{canCheck}}" class="secondary small-button" bindtap="checkAll" loading="{{checking}}"
+      disabled="{{cookieBusy || checking}}">立即刷新直播状态</button>
+  </view>
+</view>
 <view class="section">推送渠道</view><view class="card"><view wx:if="{{!channels.length}}" class="muted">暂无渠道，请在 Web 端创建。</view><view wx:for="{{channels}}" wx:key="id" class="channel row"><view><view>{{item.name}}</view><view class="muted">{{item.type}}</view></view><view class="row"><button class="secondary small-button" data-id="{{item.id}}" bindtap="testChannel">测试</button><switch checked="{{item.enabled}}" color="#12866a" data-id="{{item.id}}" bindchange="channelToggle"/></view></view></view>
 <view class="section">当前连接</view><view class="card"><text class="muted">{{connection.baseUrl || '未配置'}}</text>
 <view class="section">Cloudflare Access 服务令牌（可选）</view><view class="field"><text class="label">Client ID</text><input class="input" value="{{cfClientId}}" data-field="cfClientId" bindinput="cfInput" placeholder="CF-Access-Client-Id"/></view><view class="field"><text class="label">Client Secret</text><input class="input" password value="{{cfClientSecret}}" data-field="cfClientSecret" bindinput="cfInput" placeholder="CF-Access-Client-Secret"/></view>

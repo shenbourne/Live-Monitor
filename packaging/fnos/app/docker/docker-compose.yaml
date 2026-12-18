@@ -1,6 +1,6 @@
 services:
   live-monitor:
-    image: shenbourne/live-monitor:1.2.0
+    image: shenbourne/live-monitor:1.2.1
     container_name: live-monitor
     restart: unless-stopped
     ports:

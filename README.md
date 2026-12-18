@@ -2,7 +2,7 @@
 
 在同一个看板关注哔哩哔哩、虎牙、斗鱼和抖音主播，查看开播状态与直播记录。通知渠道支持企业微信、飞书、钉钉、Telegram、通用 Webhook 和 SMTP。
 
-`1.2.0` 加入[微信小程序](miniprogram/README.md)，支持 Bearer 会话鉴权与签名图片代理 `GET /api/v1/proxy/image`。
+`1.2.1` 为抖音检测加入串行节流与访客 Cookie 维护。网页和[微信小程序](miniprogram/README.md)会标示检测受限的直播间，小程序支持更新或清空各平台 Cookie。
 
 ## Docker Compose
 
@@ -45,7 +45,7 @@ sh scripts/build-fpk.sh
 
 在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。应用桌面图标在浏览器打开看板，状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-live-monitor-data` 中。
 
-fnOS 安装包使用 `shenbourne/live-monitor:1.2.0`。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
+fnOS 安装包使用 `shenbourne/live-monitor:1.2.1`。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
 
 ## 使用
 

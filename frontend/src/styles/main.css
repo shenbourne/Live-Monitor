@@ -1432,6 +1432,11 @@ input:is([type="checkbox"], [type="radio"]) {
   font-weight: 600;
 }
 
+.cover-live-pill.restricted {
+  background: #713f12;
+  color: #fef3c7;
+}
+
 .cover-room-pill {
   position: absolute;
   bottom: 8px;

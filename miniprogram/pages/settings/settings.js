@@ -1,18 +1,71 @@
 const api = require('../../utils/request')
+const { platforms, checkRestricted } = require('../../utils/format')
+const cookiePlatforms = ['douyin', 'bilibili', 'huya', 'douyu']
+
+function cookieStatuses(settings) {
+  return cookiePlatforms.map(key => ({
+    key, name: platforms[key].name, configured: Boolean(settings.platforms && settings.platforms[key] && settings.platforms[key].cookie)
+  }))
+}
+
 Page({
-  data: { settings: null, channels: [], connection: {}, busy: false, error: '', cfClientId: '', cfClientSecret: '' },
+  data: {
+    settings: null, channels: [], connection: {}, busy: false, error: '', cfClientId: '', cfClientSecret: '',
+    cookiePlatform: 'douyin', cookiePlatforms: [], cookieDraft: '', cookieBusy: false, canCheck: false, checking: false
+  },
   onShow() { this.refresh() },
+  onHide() { this.setData({ cookieDraft: '' }) },
   async onPullDownRefresh() { try { await this.refresh() } finally { wx.stopPullDownRefresh() } },
   async refresh() {
     const connection = api.readConnection()
     this.setData({ connection, cfClientId: connection.cfClientId, cfClientSecret: connection.cfClientSecret })
     try {
       const [settings, channels] = await Promise.all([api.request('/api/v1/settings'), api.request('/api/v1/channels')])
-      this.setData({ settings, channels, error: '' })
+      this.setData({ settings, channels, cookiePlatforms: cookieStatuses(settings), error: '' })
     } catch (error) { this.setData({ error: error.message }) }
   },
   input(event) { this.setData({ ['settings.' + event.currentTarget.dataset.field]: event.detail.value }) },
   cfInput(event) { this.setData({ [event.currentTarget.dataset.field]: event.detail.value }) },
+  selectCookiePlatform(event) {
+    if (this.data.cookieBusy) return
+    const platform = event.currentTarget.dataset.platform
+    if (platform !== this.data.cookiePlatform) this.setData({ cookiePlatform: platform, cookieDraft: '' })
+  },
+  inputCookie(event) { this.setData({ cookieDraft: event.detail.value }) },
+  saveCookie() {
+    const cookie = this.data.cookieDraft.trim()
+    if (!cookie) {
+      this.setData({ error: '请粘贴新 Cookie' })
+      return
+    }
+    return this.updateCookie({ cookie })
+  },
+  clearCookie() { return this.updateCookie({ clear_cookie: true }) },
+  async updateCookie(change) {
+    if (this.data.cookieBusy || this.data.checking) return
+    this.setData({ cookieBusy: true, error: '' })
+    try {
+      const settings = await api.request('/api/v1/settings', {
+        method: 'PUT', data: { platforms: { [this.data.cookiePlatform]: change } }
+      })
+      this.setData({ cookiePlatforms: cookieStatuses(settings), cookieDraft: '', canCheck: true })
+      wx.showToast({ title: change.clear_cookie ? 'Cookie 已清空' : 'Cookie 已保存' })
+    } catch (error) { this.setData({ error: error.message }) }
+    finally { this.setData({ cookieBusy: false }) }
+  },
+  async checkAll() {
+    if (this.data.checking || this.data.cookieBusy) return
+    this.setData({ checking: true, error: '' })
+    try {
+      const results = await api.request('/api/v1/streamers/check-all', { method: 'POST', timeout: 60000 })
+      const restricted = results.some(item => checkRestricted(item.health_status))
+      wx.showToast({
+        title: restricted ? '部分直播间仍受限' : '检测完成',
+        icon: restricted ? 'none' : 'success'
+      })
+    } catch (error) { this.setData({ error: error.message }) }
+    finally { this.setData({ checking: false }) }
+  },
   async save() {
     const fields = ['poll_interval', 'request_timeout', 'online_confirmations', 'offline_confirmations']
     const payload = {}

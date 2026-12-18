@@ -23,6 +23,7 @@
 .name { font-weight: 700; }
 .room-title { font-size: 25rpx; margin: 18rpx 0; color: #5b6d63; }
 .online { color: #118263; }
+.restricted { color: #8b5109; font-weight: 700; }
 .dot {
   display: inline-block;
   width: 12rpx;

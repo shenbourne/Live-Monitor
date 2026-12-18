@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { showDate, showDuration, type Streamer } from '../types'
+import { isLiveCheckRestricted, showDate, showDuration, type PlatformStatus, type Streamer } from '../types'
 import PlatformBadge from './PlatformBadge.vue'
 import MarqueeText from './MarqueeText.vue'
 import VsIcon from './VsIcon.vue'
 
-const props = defineProps<{ streamer: Streamer; now: number; compact?: boolean; busy?: boolean }>()
+const props = defineProps<{ streamer: Streamer; platformStatus?: PlatformStatus; now: number; compact?: boolean; busy?: boolean }>()
 defineEmits<{ edit: []; toggle: []; check: []; remove: [] }>()
 
+const restricted = computed(() => isLiveCheckRestricted(props.streamer, props.platformStatus))
 const elapsed = computed(() =>
   props.streamer.live_started_at
     ? showDuration(Math.max(0, Math.floor((props.now - Date.parse(props.streamer.live_started_at)) / 1000)))
@@ -79,7 +80,11 @@ const displayName = computed(() =>
         <VsIcon name="broadcast" :size="24" />
         <span>LIVE STREAM</span>
       </div>
-      <span class="cover-live-pill">
+      <span v-if="restricted" class="cover-live-pill restricted">
+        <VsIcon name="warning" :size="12" />
+        <span>上次直播 · 检测受限</span>
+      </span>
+      <span v-else class="cover-live-pill">
         <span class="plat-dot live" />
         <span>LIVE</span>
         <span v-if="elapsed">· {{ elapsed }}</span>
@@ -98,7 +103,7 @@ const displayName = computed(() =>
       </div>
 
       <MarqueeText direction="vertical" class="streamer-room-title">
-        {{ streamer.title || '直播中' }}
+        {{ streamer.title || (restricted ? '直播状态待核实' : '直播中') }}
       </MarqueeText>
       <div v-if="streamer.category" class="streamer-category">
         分区：{{ streamer.category }}

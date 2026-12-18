@@ -33,10 +33,12 @@ class PollScheduler:
             await asyncio.gather(*self.tasks, return_exceptions=True)
             self.tasks.clear()
 
-    async def poll_one(self, streamer_id):
+    async def poll_one(self, streamer_id, blocked_platforms=None):
         await asyncio.sleep(random.uniform(0, self.jitter))
         try:
-            result = await self.engine.check_streamer(streamer_id, scheduled=True)
+            result = await self.engine.check_streamer(
+                streamer_id, scheduled=True, blocked_platforms=blocked_platforms,
+            )
             return result.checked
         except LookupError:
             return False
@@ -62,7 +64,10 @@ class PollScheduler:
                         row for row in rows if not row["backoff_until"]
                         or datetime.fromisoformat(row["backoff_until"]) <= now
                     ]
-                    checked = await asyncio.gather(*(self.poll_one(row["id"]) for row in eligible_rows))
+                    blocked_platforms = set()
+                    checked = await asyncio.gather(*(
+                        self.poll_one(row["id"], blocked_platforms) for row in eligible_rows
+                    ))
                     if any(checked):
                         self.last_poll_at = utc_now().isoformat()
                     last_finished = loop.time()

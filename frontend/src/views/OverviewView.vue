@@ -248,6 +248,7 @@ onUnmounted(() => {
           v-for="item in liveStreamers"
           :key="item.id"
           :streamer="item"
+          :platform-status="summary?.platforms[item.platform]"
           :now="now"
           :busy="pending === item.id"
           @edit="openEditor(item)"

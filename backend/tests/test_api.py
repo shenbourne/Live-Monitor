@@ -107,6 +107,35 @@ async def test_cookie_mask_encryption_and_preservation(app, client):
         assert response.status_code == 200 and (await app.state.db.fetchone(sql))["cookie"] == stored
 
 
+async def test_cookie_only_patch_and_clear_preserve_other_settings(app, client):
+    endpoint = "/api/v1/settings"
+    original = await client.put(endpoint, json={
+        "poll_interval": 90, "request_timeout": 11, "online_confirmations": 3, "offline_confirmations": 4,
+        "startup_silent_first_poll": False, "notify_on_initial_live": True, "notify_title_changed": True,
+        "platforms": {
+            "douyin": {"max_backoff": 120, "user_agent": "Fixture browser"},
+            "bilibili": {"cookie": "session=other-fixture", "max_backoff": 140},
+        },
+    })
+    assert original.status_code == 200
+    adapter = app.state.registry.get("douyin")
+    configured = await client.put(endpoint, json={"platforms": {"douyin": {"cookie": "session=fixture"}}})
+    assert configured.status_code == 200
+    assert adapter.cookie_reset.is_set()
+    adapter.cookie_reset.clear()
+    settings = configured.json()
+    assert settings["platforms"]["douyin"]["cookie"].startswith("已配置")
+    assert "session=fixture" not in configured.text
+    settings["platforms"]["douyin"]["cookie"] = ""
+    assert settings == original.json()
+
+    cleared = await client.put(endpoint, json={"platforms": {"douyin": {"clear_cookie": True}}})
+    assert cleared.status_code == 200 and cleared.json() == original.json()
+    assert (await app.state.engine.platform_config("douyin")).cookie is None
+    assert (await app.state.engine.platform_config("bilibili")).cookie == "session=other-fixture"
+    assert adapter.cookie_reset.is_set()
+
+
 async def test_config_json_roundtrip(client):
     channel = (await client.post("/api/v1/channels", json=CHANNEL)).json()
     assert (await client.post("/api/v1/streamers", json={**STREAMER, "channel_ids": [channel["id"]]})).status_code == 201
@@ -309,7 +338,17 @@ def resolver_upstreams(app, client, monkeypatch):
             return httpx.Response(404)
         raise AssertionError(url)
 
+    async def send(request, *, follow_redirects):
+        if request.url.path == "/":
+            return httpx.Response(404, request=request)
+        response = await get(
+            request.url, headers=request.headers, params=request.url.params, follow_redirects=follow_redirects,
+        )
+        response.request = request
+        return response
+
     monkeypatch.setattr(app.state.client, "get", get)
+    monkeypatch.setattr(app.state.client, "send", send)
 
 
 @pytest.mark.parametrize(("path", "success"), [("/resolve", 200), ("", 201)])

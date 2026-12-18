@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, messageFrom } from '../api/client'
 import {
+  isLiveCheckRestricted,
   platforms,
   platformShort,
   showDate,
@@ -75,6 +76,10 @@ function displayName(item: Streamer) {
 
 function thumbUrl(item: Streamer) {
   return item.cover_url || item.avatar_url || ''
+}
+
+function restricted(item: Streamer) {
+  return isLiveCheckRestricted(item, summary.value?.platforms[item.platform])
 }
 
 function elapsedText(item: Streamer) {
@@ -286,7 +291,8 @@ onUnmounted(() => {
             class="tag warn"
           >
             <VsIcon name="warning" :size="11" />
-            <span>{{ summary.platforms[group.platform].health_status === 'auth_required' ? '需更新 Cookie' : '采集降级' }}</span>
+            <span>{{ summary.platforms[group.platform].health_status === 'auth_required'
+              ? '需更新 Cookie' : summary.platforms[group.platform].health_status === 'rate_limited' ? '检测限流' : '采集降级' }}</span>
           </span>
         </div>
         <span class="room-group-count mono">
@@ -299,7 +305,7 @@ onUnmounted(() => {
           v-for="item in group.items"
           :key="item.id"
           class="room-row"
-          :class="{ 'is-live': item.live_status === 'live', 'is-paused': !item.enabled }"
+          :class="{ 'is-live': item.live_status === 'live' && !restricted(item), 'is-paused': !item.enabled }"
         >
           <!-- Thumbnail -->
           <a
@@ -319,7 +325,7 @@ onUnmounted(() => {
             <span v-else class="room-thumb-fallback mono">
               {{ displayName(item).slice(0, 2).toUpperCase() }}
             </span>
-            <span v-if="item.live_status === 'live'" class="thumb-live-dot" aria-hidden="true" />
+            <span v-if="item.live_status === 'live' && !restricted(item)" class="thumb-live-dot" aria-hidden="true" />
           </a>
 
           <!-- Main Info -->
@@ -346,7 +352,10 @@ onUnmounted(() => {
           <div class="room-status-wrap">
             <span v-if="item.group_name" class="tag">{{ item.group_name }}</span>
             <div class="room-status">
-              <template v-if="item.live_status === 'live'">
+              <span v-if="restricted(item)" class="tag warn">
+                <VsIcon name="warning" :size="11" /> 上次直播 · 检测受限
+              </span>
+              <template v-else-if="item.live_status === 'live'">
                 <span class="status-dot live" />
                 <span class="status-text live">直播中</span>
                 <span v-if="elapsedText(item)" class="status-sub mono">{{ elapsedText(item) }}</span>
@@ -404,7 +413,7 @@ onUnmounted(() => {
 
             <a
               class="btn sm"
-              :class="{ primary: item.live_status === 'live' }"
+              :class="{ primary: item.live_status === 'live' && !restricted(item) }"
               :href="item.room_url"
               target="_blank"
               rel="noopener noreferrer"

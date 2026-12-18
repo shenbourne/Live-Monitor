@@ -13,6 +13,17 @@ function duration(seconds) {
   return minutes < 60 ? minutes + ' 分钟' : Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
 }
 function since(value) { const start = date(value); return start ? duration((Date.now() - start.getTime()) / 1000) : '' }
+function checkRestricted(health) { return health === 'auth_required' || health === 'rate_limited' }
+function roomStatus(item, platform) {
+  if (!item.enabled) return { label: '监控已暂停', tone: '' }
+  if (item.live_status === 'live') {
+    if (checkRestricted(item.health_status) || (platform && (checkRestricted(platform.health_status) || platform.backoff_until))) {
+      return { label: '上次直播 · 检测受限', tone: 'restricted' }
+    }
+    return { label: ('直播中 ' + since(item.live_started_at)).trim(), tone: 'online' }
+  }
+  return { label: ended(item.last_ended_at) || (item.live_status === 'unknown' ? '状态未知' : '未开播'), tone: '' }
+}
 function ended(value) {
   const item = date(value)
   if (!item) return ''
@@ -28,4 +39,4 @@ function time(value) {
   const item = date(value)
   return item ? pad(item.getHours()) + ':' + pad(item.getMinutes()) + ':' + pad(item.getSeconds()) : '尚无记录'
 }
-module.exports = { platforms, duration, since, ended, full, time }
+module.exports = { platforms, duration, since, full, time, roomStatus, checkRestricted }

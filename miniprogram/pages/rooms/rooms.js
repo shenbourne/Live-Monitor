@@ -17,7 +17,7 @@ Page({
       const [rows, summary] = await Promise.all([api.request('/api/v1/streamers?proxy_images=1'), api.request('/api/v1/status/summary')])
       const items = rows.map(item => Object.assign({}, item, {
         platformName: format.platforms[item.platform].name, color: format.platforms[item.platform].color,
-        image: api.imageUrl(item.cover_proxy_url), duration: format.since(item.live_started_at), ended: format.ended(item.last_ended_at)
+        image: api.imageUrl(item.cover_proxy_url), status: format.roomStatus(item, (summary.platforms || {})[item.platform])
       }))
       const groups = ['全部分组', ...new Set(items.map(item => item.group_name).filter(Boolean))]
       const group = groups.slice(1).includes(this.data.group) ? this.data.group : ''
@@ -42,7 +42,7 @@ Page({
   async checkAll() {
     if (this.data.checking) return
     this.setData({ checking: true })
-    try { await api.request('/api/v1/streamers/check-all', { method: 'POST' }); await this.refresh() }
+    try { await api.request('/api/v1/streamers/check-all', { method: 'POST', timeout: 60000 }); await this.refresh() }
     catch (error) { wx.showToast({ title: error.message, icon: 'none' }) }
     finally { this.setData({ checking: false }) }
   },

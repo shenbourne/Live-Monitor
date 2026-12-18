@@ -18,6 +18,7 @@ class PlatformSettingsInput(BaseModel):
     poll_interval: int | None = Field(default=None, ge=5, le=86400)
     max_backoff: int = Field(default=1800, ge=5, le=86400)
     cookie: str | None = Field(default=None, max_length=65536, repr=False)
+    clear_cookie: bool = False
     user_agent: str | None = Field(default=None, max_length=512)
 
 
@@ -58,8 +59,14 @@ async def write_monitor_settings(connection, payload, box):
         if values.get("poll_interval") is None:
             values.pop("poll_interval", None)
         cookie = values.pop("cookie", None)
+        clear_cookie = values.pop("clear_cookie", False)
         changed = "user_agent" in values and stored["user_agent"] != values["user_agent"]
-        if not box.is_masked_or_empty(cookie):
+        if clear_cookie:
+            if not box.is_masked_or_empty(cookie):
+                raise HTTPException(400, "请分别执行 Cookie 保存和清空")
+            values["cookie"] = None
+            changed = True
+        elif not box.is_masked_or_empty(cookie):
             if re.search(r"[\x00-\x1f\x7f]", cookie) or not cookie.isascii():
                 raise HTTPException(400, "Cookie 含有无效的请求头字符")
             if not stored["cookie"] or box.decrypt(stored["cookie"]) != cookie:
@@ -104,6 +111,9 @@ async def update_settings(payload: SettingsInput, request: Request):
             timeout_value = await write_monitor_settings(connection, payload, state.secret_box)
             if password_change:
                 await set_setting(connection, "password_hash", password_hash)
+        douyin = payload.platforms.get(Platform.DOUYIN)
+        if douyin and (douyin.clear_cookie or not state.secret_box.is_masked_or_empty(douyin.cookie)):
+            state.registry.get(Platform.DOUYIN).reset_session()
         state.client.timeout = httpx.Timeout(timeout_value)
     return await settings_snapshot(state)
 

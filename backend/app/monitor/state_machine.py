@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta
+from random import uniform
 from weakref import WeakValueDictionary
 
 from pydantic import BaseModel, Field
@@ -44,13 +45,16 @@ def streamer_event(streamer, values, event_type, now, **extra):
 
 
 class MonitorEngine:
-    def __init__(self, db, secret_box, registry, dispatcher):
+    def __init__(self, db, secret_box, registry, dispatcher, *, platform_intervals=None, sleep=asyncio.sleep):
         self.db = db
         self.secret_box = secret_box
         self.registry = registry
         self.dispatcher = dispatcher
         self.locks = WeakValueDictionary()
-        self.semaphores = {platform: asyncio.Semaphore(2) for platform in Platform}
+        self.semaphores = {platform: asyncio.Semaphore(1 if platform == Platform.DOUYIN else 2) for platform in Platform}
+        self.platform_intervals = {Platform.DOUYIN: (3, 6), **(platform_intervals or {})}
+        self.next_request_at = {}
+        self.sleep = sleep
         self.startup_pending = set()
 
     def streamer_lock(self, streamer_id):
@@ -66,7 +70,7 @@ class MonitorEngine:
             request_timeout=request_timeout,
         )
 
-    async def check_streamer(self, streamer_id, *, is_startup_poll=False, scheduled=False):
+    async def check_streamer(self, streamer_id, *, is_startup_poll=False, scheduled=False, blocked_platforms=None):
         events = []
         async with self.streamer_lock(streamer_id):
             streamer = await self.db.fetchone("SELECT * FROM streamers WHERE id=?", (streamer_id,))
@@ -78,10 +82,13 @@ class MonitorEngine:
             values = {}
             if streamer["enabled"]:
                 async with self.semaphores[platform]:
-                    runtime = await self.db.fetchone("SELECT backoff_until FROM platform_runtime WHERE platform=?", (platform,))
-                    until = runtime["backoff_until"]
-                    if not (scheduled and until and datetime.fromisoformat(until) > utc_now()):
-                        result = await self.fetch(streamer)
+                    if await self.can_request(platform, scheduled, blocked_platforms):
+                        result = await self.fetch_with_interval(streamer, paced=scheduled or blocked_platforms is not None)
+                        if blocked_platforms is not None and (
+                            scheduled and result.outcome in PLATFORM_ERRORS
+                            or platform == Platform.DOUYIN and result.outcome == FetchOutcome.AUTH_REQUIRED
+                        ):
+                            blocked_platforms.add(platform)
                         now = utc_now()
                         async with self.db.transaction() as connection:
                             values, events = await self.apply_result(connection, streamer, result, now, scheduled=scheduled)
@@ -99,6 +106,29 @@ class MonitorEngine:
                 streamer_id=streamer_id, live_status=snapshot["live_status"],
                 health_status=snapshot["health_status"], error_message=snapshot["last_error"], checked="checked_at" in values,
             )
+
+    async def can_request(self, platform, scheduled, blocked_platforms):
+        if blocked_platforms is not None and platform in blocked_platforms:
+            return False
+        if scheduled:
+            runtime = await self.db.fetchone("SELECT backoff_until FROM platform_runtime WHERE platform=?", (platform,))
+            until = runtime["backoff_until"]
+            return not (until and datetime.fromisoformat(until) > utc_now())
+        return True
+
+    async def fetch_with_interval(self, streamer, *, paced):
+        platform = streamer["platform"]
+        interval = self.platform_intervals.get(platform)
+        if not interval or interval == (0, 0):
+            return await self.fetch(streamer)
+        loop = asyncio.get_running_loop()
+        remaining = self.next_request_at.get(platform, 0) - loop.time()
+        if paced and remaining > 0:
+            await self.sleep(remaining)
+        try:
+            return await self.fetch(streamer)
+        finally:
+            self.next_request_at[platform] = loop.time() + uniform(*interval)
 
     async def fetch(self, streamer):
         config = await self.platform_config(streamer["platform"])
@@ -121,7 +151,7 @@ class MonitorEngine:
             poll_interval = await get_setting(connection, "poll_interval")
             count = runtime["consecutive_auth_or_rate_errors"] + 1
             delay = min(poll_interval * 2 ** min(count, 20), config["max_backoff"])
-            health = "auth_required" if result.outcome == FetchOutcome.AUTH_REQUIRED else "degraded"
+            health = result.outcome.value
             await update_row(connection, "platform_runtime", "platform", platform, {
                 "health_status": health, "consecutive_auth_or_rate_errors": count, "alert_sent": count >= 2,
                 "backoff_until": (now + timedelta(seconds=delay)).isoformat(), "last_error": result.error_message,
@@ -213,5 +243,9 @@ class MonitorEngine:
 
     async def check_all(self):
         rows = await self.db.fetchall("SELECT id FROM streamers WHERE enabled=1 ORDER BY id")
-        results = await asyncio.gather(*(self.check_streamer(row["id"]) for row in rows), return_exceptions=True)
+        blocked_platforms = set()
+        results = await asyncio.gather(
+            *(self.check_streamer(row["id"], blocked_platforms=blocked_platforms) for row in rows),
+            return_exceptions=True,
+        )
         return [result for result in results if isinstance(result, StreamerCheckOutcome)]

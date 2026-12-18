@@ -1,6 +1,6 @@
 # Live Monitor 微信小程序
 
-原生小程序，无需安装依赖或构建。后端需要 Live Monitor `1.2.0` 或更高版本，以支持 Bearer 会话鉴权和签名图片代理。
+原生小程序，无需安装依赖或构建。后端需要 Live Monitor `1.2.1` 或更高版本，以支持 Bearer 会话鉴权、签名图片代理和平台 Cookie 清空。
 
 1. 在微信开发者工具选择“导入项目”，目录选择本 `miniprogram` 目录。`touristappid` 仅用于本地预览；在 `project.config.json` 中替换为自己的小程序 AppID。
 2. 在微信公众平台为该小程序配置后端 HTTPS 域名为合法 **request** 和 **downloadFile** 域名。域名证书、端口及域名格式须符合微信要求。
@@ -17,4 +17,8 @@
 
 后端免密时，请通过 Cloudflare Tunnel 或源站访问限制阻止公网直接访问后端。设备上的 Service Token 拥有该 Access 策略授予的权限，仅发给受信任的体验成员。
 
-在仓库根目录运行 `node --test miniprogram/tests/request.test.js` 可验证请求头、Access 拦截提示和免密连接流程。
+## 平台 Cookie
+
+在「设置 → 平台 Cookie 配置」选择抖音、B 站、虎牙或斗鱼，可查看配置状态、粘贴新 Cookie，或清空所选平台的 Cookie。保存或清空成功后，点击「立即刷新直播状态」即可检测。平台认证或限流期间，直播间列表显示「上次直播 · 检测受限」。
+
+在 `miniprogram/` 目录运行 `node --test` 可验证请求鉴权、Cookie 更新和直播状态展示。

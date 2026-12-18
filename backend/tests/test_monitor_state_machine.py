@@ -11,6 +11,7 @@ from app.crypto import SecretBox
 from app.db import Database
 from app.models import EventType, FetchOutcome, Platform, utc_now
 from app.monitor import scheduler as scheduler_module
+from app.monitor import state_machine as state_machine_module
 from app.monitor.scheduler import PollScheduler
 from app.monitor.state_machine import MonitorEngine
 
@@ -22,7 +23,9 @@ async def monitor(tmp_path):
     fetch = AsyncMock()
     registry = SimpleNamespace(get=lambda platform: SimpleNamespace(fetch_status=fetch))
     dispatch = AsyncMock()
-    return db, fetch, dispatch, MonitorEngine(db, box, registry, SimpleNamespace(dispatch=dispatch))
+    return db, fetch, dispatch, MonitorEngine(
+        db, box, registry, SimpleNamespace(dispatch=dispatch), platform_intervals={Platform.DOUYIN: (0, 0)},
+    )
 
 
 async def add(db, platform="bilibili", room_id="123", status="unknown"):
@@ -148,6 +151,123 @@ async def test_platform_fault_isolation(monitor):
         await asyncio.wait_for(other_completed.wait(), 3)
     finally:
         await scheduler.stop()
+
+
+@pytest.mark.parametrize(("platform", "capacity"), [(Platform.DOUYIN, 1), (Platform.BILIBILI, 2), (Platform.HUYA, 2), (Platform.DOUYU, 2)])
+async def test_platform_concurrency(monitor, platform, capacity):
+    db, fetch, _, engine = monitor
+    ids = [await add(db, platform, str(room_id)) for room_id in range(3)]
+    reached_capacity = asyncio.Event()
+    resume = asyncio.Event()
+    active = peak = 0
+
+    async def poll(streamer, config):
+        nonlocal active, peak
+        active += 1
+        peak = max(active, peak)
+        if active == capacity:
+            reached_capacity.set()
+        try:
+            await resume.wait()
+            return ok(False)
+        finally:
+            active -= 1
+
+    fetch.side_effect = poll
+    checks = asyncio.gather(*(engine.check_streamer(identifier, scheduled=True) for identifier in ids))
+    try:
+        await asyncio.wait_for(reached_capacity.wait(), 3)
+    finally:
+        resume.set()
+        await checks
+    assert peak == capacity and fetch.await_count == 3
+
+
+@pytest.mark.parametrize("scheduled", [True, False])
+async def test_douyin_pacing_waits_between_scheduled_and_batch_checks(monitor, monkeypatch, scheduled):
+    db, fetch, _, engine = monitor
+    sleep = AsyncMock()
+    uniform = state_machine_module.uniform
+    default_engine = MonitorEngine(db, engine.secret_box, engine.registry, engine.dispatcher, sleep=sleep)
+    for room_id in ("1", "2", "3"):
+        await add(db, "douyin", room_id)
+    await add(db, "bilibili")
+    fetch.return_value = ok(False)
+    observed = []
+
+    def random_interval(low, high):
+        assert (low, high) == (3, 6)
+        actual = uniform(low, high)
+        observed.append(actual)
+        return actual
+
+    monkeypatch.setattr(state_machine_module, "uniform", random_interval)
+    if scheduled:
+        scheduler = PollScheduler(default_engine, db, jitter=0)
+        rooms = await db.fetchall("SELECT id FROM streamers")
+        assert all(await asyncio.gather(*(scheduler.poll_one(room["id"]) for room in rooms)))
+    else:
+        assert all(result.checked for result in await default_engine.check_all())
+    assert fetch.await_count == 4 and len(observed) == 3
+    assert sleep.await_count == 2
+    for call, interval in zip(sleep.await_args_list, observed):
+        assert interval - 0.5 <= call.args[0] <= interval
+
+
+@pytest.mark.parametrize("error", [FetchOutcome.AUTH_REQUIRED, FetchOutcome.RATE_LIMITED])
+async def test_first_platform_error_skips_queued_scheduled_rooms(monitor, error):
+    db, fetch, _, engine = monitor
+    ids = [await add(db, "douyin", str(room_id), "live") for room_id in range(3)]
+    other = await add(db, "huya")
+    fetch.side_effect = lambda streamer, config: FetchResult(outcome=error) if streamer["platform"] == "douyin" else ok(False)
+    outcomes = await asyncio.gather(*(engine.check_streamer(identifier, scheduled=True) for identifier in [*ids, other]))
+    assert sum(result.checked for result in outcomes[:3]) == 1
+    assert all(result.live_status == "live" for result in outcomes[:3])
+    assert outcomes[-1].checked and fetch.await_count == 2
+    runtime = await db.fetchone("SELECT * FROM platform_runtime WHERE platform='douyin'")
+    assert runtime["health_status"] == error.value
+    assert runtime["consecutive_auth_or_rate_errors"] == 1
+    assert datetime.fromisoformat(runtime["backoff_until"]) > utc_now()
+
+
+async def test_scheduled_round_keeps_circuit_open_after_manual_recovery(monitor):
+    db, fetch, _, engine = monitor
+    first = await add(db, "douyin", "1")
+    second = await add(db, "douyin", "2")
+    scheduler = PollScheduler(engine, db, jitter=0)
+    blocked_platforms = set()
+    fetch.return_value = FetchResult(outcome=FetchOutcome.RATE_LIMITED)
+    assert await scheduler.poll_one(first, blocked_platforms)
+
+    fetch.return_value = ok(False)
+    assert (await engine.check_streamer(first)).checked
+    assert (await db.fetchone("SELECT backoff_until FROM platform_runtime WHERE platform='douyin'"))["backoff_until"] is None
+    assert not await scheduler.poll_one(second, blocked_platforms)
+    assert await scheduler.poll_one(second, set())
+    assert fetch.await_count == 3
+
+
+async def test_manual_checks_pass_existing_backoff_and_batch_stops_on_fresh_auth_error(monitor):
+    db, fetch, _, engine = monitor
+    ids = [await add(db, "douyin", str(room_id)) for room_id in range(3)]
+    other = await add(db, "bilibili")
+    sleep = AsyncMock()
+    engine.sleep = sleep
+    await db.execute("UPDATE platform_runtime SET backoff_until=?", ((utc_now() + timedelta(minutes=5)).isoformat(),))
+    fetch.side_effect = lambda streamer, config: (
+        FetchResult(outcome=FetchOutcome.AUTH_REQUIRED) if streamer["platform"] == "douyin" else ok(False)
+    )
+    outcomes = await engine.check_all()
+    assert sum(result.checked for result in outcomes if result.streamer_id in ids) == 1
+    assert next(result for result in outcomes if result.streamer_id == other).checked
+    assert fetch.await_count == 2
+    sleep.assert_not_awaited()
+
+    fetch.side_effect = None
+    fetch.return_value = ok(True)
+    assert (await engine.check_streamer(ids[-1])).checked
+    assert fetch.await_count == 3
+    assert all(result.checked for result in await engine.check_all())
 
 
 @pytest.mark.parametrize(("poll_interval", "expected_delays"), [(None, (120, 200)), (17, (34, 68))])

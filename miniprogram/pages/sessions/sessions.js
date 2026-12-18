@@ -7,7 +7,7 @@ Page({
   async refresh() {
     try {
       const [summary, sessions] = await Promise.all([api.request('/api/v1/status/summary'), api.request('/api/v1/sessions?limit=100')])
-      const labels = { healthy: '正常', degraded: '异常', auth_required: '需要认证' }
+      const labels = { healthy: '正常', degraded: '异常', auth_required: '需要认证', rate_limited: '检测限流' }
       const platforms = Object.keys(format.platforms).map(key => {
         const item = summary.platforms[key] || {}
         return { key, name: format.platforms[key].name, color: format.platforms[key].color,
