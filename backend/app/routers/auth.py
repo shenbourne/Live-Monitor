@@ -29,7 +29,7 @@ async def login(payload: LoginInput, request: Request, response: Response):
         SESSION_COOKIE, token, max_age=SESSION_AGE, httponly=True, samesite="strict",
         secure=request.url.scheme == "https", path="/",
     )
-    return {"authenticated": True}
+    return {"authenticated": True, "token": token, "expires_in": SESSION_AGE}
 
 
 @router.post("/logout")

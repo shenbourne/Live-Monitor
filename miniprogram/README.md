@@ -1,0 +1,20 @@
+# Live Monitor 微信小程序
+
+原生小程序，无需安装依赖或构建。后端需要 Live Monitor `1.2.0` 或更高版本，以支持 Bearer 会话鉴权和签名图片代理。
+
+1. 在微信开发者工具选择“导入项目”，目录选择本 `miniprogram` 目录。`touristappid` 仅用于本地预览；在 `project.config.json` 中替换为自己的小程序 AppID。
+2. 在微信公众平台为该小程序配置后端 HTTPS 域名为合法 **request** 和 **downloadFile** 域名。域名证书、端口及域名格式须符合微信要求。
+3. 在连接页填写后端 HTTPS 地址和访问密码；后端未启用密码时可以留空。若启用 Cloudflare Access，填写服务令牌的 Client ID 和 Client Secret。令牌只保存在设备本地存储，不写入项目文件；退出或更换设备时应按需撤销服务令牌。
+4. 在开发者工具中选择“上传”，填写版本及说明；在微信公众平台的版本管理中添加体验成员并选择体验版。此工作区未执行上传。
+
+## Cloudflare Access
+
+为公网应用创建 Service Token，并在保护 API 的 Access 应用中配置允许该 Service Token 的 Service Auth 策略。将 Client ID 与 Client Secret 填入小程序连接或设置页；每次 API 请求携带 `CF-Access-Client-Id` 和 `CF-Access-Client-Secret`。后端可保持免密；也可以启用访问密码作为额外鉴权。
+
+小程序图片组件不能携带这些请求头。在 Access 应用的 `Destinations → Public path overrides` 中，仅添加精确路径 `/api/v1/proxy/image`，应用并保存。也可以为同一域名上的这条精确路径创建更具体的 Access 应用，并添加 `Bypass → Include → Everyone` 策略。保留其余 API 的 Service Auth。部署后验证无服务令牌的 `/api/v1/auth/me` 仍被 Access 拦截，同时无请求头的已签名图片能正常加载，缺签名的图片请求由后端返回 `403`。
+
+反向代理需把 `/api/v1/` 的查询字符串完整转发到后端，不要重写签名参数。应用自身不记录图片代理访问日志，反向代理或 Cloudflare 日志仍可能包含短时有效的图片签名 URL，应避免公开这些日志。图片域名应与小程序填写的后端域名一致。
+
+后端免密时，请通过 Cloudflare Tunnel 或源站访问限制阻止公网直接访问后端。设备上的 Service Token 拥有该 Access 策略授予的权限，仅发给受信任的体验成员。
+
+在仓库根目录运行 `node --test miniprogram/tests/request.test.js` 可验证请求头、Access 拦截提示和免密连接流程。

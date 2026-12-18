@@ -1,0 +1,3 @@
+.channel { padding: 16rpx 0; border-bottom: 1rpx solid #edf2ee; }
+.channel:last-child { border: 0; }
+.channel .muted { margin-top: 8rpx; }

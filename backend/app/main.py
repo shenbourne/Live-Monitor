@@ -15,7 +15,7 @@ from .db import Database, get_setting
 from .monitor.scheduler import PollScheduler
 from .monitor.state_machine import MonitorEngine
 from .notifiers.dispatcher import NotificationDispatcher
-from .routers import auth, channels, config_io, health, sessions, settings, streamers
+from .routers import auth, channels, config_io, health, image_proxy, sessions, settings, streamers
 
 
 def create_app(config: AppConfig | None = None, *, start_scheduler: bool = True) -> FastAPI:
@@ -68,7 +68,7 @@ def create_app(config: AppConfig | None = None, *, start_scheduler: bool = True)
 
     application.include_router(health.router)
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, streamers, channels, sessions, settings, config_io):
+    for module in (auth, streamers, channels, sessions, settings, config_io, image_proxy):
         api.include_router(module.router)
     application.include_router(api)
 

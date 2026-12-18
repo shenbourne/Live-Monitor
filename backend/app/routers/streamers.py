@@ -8,6 +8,7 @@ from ..adapters.base import InputMode
 from ..db import read_all, read_one, update_row
 from ..models import Platform, utc_now
 from ..monitor.state_machine import close_session
+from .image_proxy import signed_image_url
 
 router = APIRouter()
 
@@ -136,9 +137,15 @@ async def write_streamer(connection, values, old=None):
 
 
 @router.get("/streamers")
-async def list_streamers(request: Request):
+async def list_streamers(request: Request, proxy_images: bool = False):
     async with request.app.state.db.connect() as connection:
-        return await streamer_rows(connection)
+        rows = await streamer_rows(connection)
+    if proxy_images:
+        box = request.app.state.secret_box
+        for row in rows:
+            row["cover_proxy_url"] = signed_image_url(box, row["cover_url"])
+            row["avatar_proxy_url"] = signed_image_url(box, row["avatar_url"])
+    return rows
 
 
 @router.get("/status/summary")

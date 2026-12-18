@@ -1,0 +1,36 @@
+<view class="page">
+  <view class="row heading">
+    <view class="title">直播间</view>
+    <button class="secondary small-button" loading="{{checking}}" disabled="{{checking}}" bindtap="checkAll">上次检测 {{lastPoll}} ↻</button>
+  </view>
+  <view class="filters"><view class="wrap"><view class="pill {{platform === '' ? 'active' : ''}}" data-platform="" bindtap="choosePlatform">全部</view><block wx:for="{{platforms}}" wx:key="key"><view wx:if="{{item.key}}" class="pill {{platform === item.key ? 'active' : ''}}" data-platform="{{item.key}}" bindtap="choosePlatform">{{item.name}}</view></block></view>
+  <picker range="{{groups}}" bindchange="chooseGroup"><view class="group">分组：{{group || '全部分组'}} ▾</view></picker></view>
+  <view wx:if="{{!filtered.length}}" class="empty">暂无直播间，点击右下角添加</view>
+  <view wx:for="{{filtered}}" wx:key="id" class="card room {{item.live_status === 'live' ? 'live' : ''}}" data-id="{{item.id}}" bindtap="openActions">
+    <view class="cover" style="background:{{item.color}}"><image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFill" data-id="{{item.id}}" binderror="imageError"/><text wx:else>{{item.platformName}}</text></view>
+    <view class="room-body"><view class="row"><text class="name">{{item.alias || item.nickname || item.room_id}}</text><text class="badge">{{item.platformName}}</text></view>
+      <view class="room-title">{{item.title || '暂无直播标题'}}</view>
+      <view class="row muted"><text>{{item.category || '未分类'}}{{item.viewer_count != null ? ' · 热度 ' + item.viewer_count : ''}}</text><text wx:if="{{!item.enabled}}">监控已暂停</text><text wx:elif="{{item.live_status === 'live'}}" class="online"><text class="dot"></text>直播中 {{item.duration}}</text><text wx:else>{{item.ended || (item.live_status === 'unknown' ? '状态未知' : '未开播')}}</text></view>
+    </view>
+  </view>
+  <button class="fab" bindtap="add">＋</button>
+</view>
+<view wx:if="{{modal}}" class="overlay" bindtap="close"><view class="sheet" catchtap="noop">
+  <block wx:if="{{modal === 'actions'}}">
+    <view class="section">{{selected.alias || selected.nickname || selected.room_id}}</view>
+    <button class="secondary" bindtap="copy">复制直播间链接</button>
+    <button data-action="check" bindtap="action" disabled="{{saving || !selected.enabled}}">立即检测</button>
+    <button data-action="toggle" bindtap="action" disabled="{{saving}}">{{selected.enabled ? '暂停监控' : '启用监控'}}</button>
+    <button data-action="edit" bindtap="action" disabled="{{saving}}">编辑备注与分组</button>
+    <button class="danger" data-action="delete" bindtap="action" disabled="{{saving}}">删除直播间</button>
+  </block>
+  <block wx:else><view class="section">{{modal === 'add' ? '添加直播间' : '编辑直播间'}}</view>
+    <block wx:if="{{modal === 'add'}}"><view class="field"><text class="label">链接 / 房号 / 抖音号</text><input class="input" value="{{form.raw_input}}" data-field="raw_input" bindinput="input" placeholder="粘贴直播链接或输入房号"/></view>
+      <view class="row"><picker range="{{platforms}}" range-key="name" value="{{platformIndex}}" bindchange="platformChange">平台：{{platforms[platformIndex].name}} ▾</picker><picker range="{{modes}}" range-key="name" value="{{modeIndex}}" bindchange="modeChange">类型：{{modes[modeIndex].name}} ▾</picker></view></block>
+    <view class="field"><text class="label">备注</text><input class="input" value="{{form.alias}}" data-field="alias" bindinput="input" placeholder="可选"/></view>
+    <view class="field"><text class="label">分组</text><input class="input" value="{{form.group_name}}" data-field="group_name" bindinput="input" placeholder="可选"/></view>
+    <view class="row"><text>启用通知</text><switch checked="{{form.notify_enabled}}" color="#12866a" bindchange="notify"/></view>
+    <view wx:if="{{error}}" class="error">{{error}}</view><button class="primary" bindtap="save" loading="{{saving}}" disabled="{{saving}}">保存</button>
+  </block>
+  <button bindtap="close">取消</button>
+</view></view>

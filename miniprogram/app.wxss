@@ -1,0 +1,42 @@
+page {
+  background: #f6f8f7;
+  color: #1b3029;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font-size: 28rpx;
+}
+
+button { border: 0; border-radius: 18rpx; font-size: 28rpx; line-height: 2.7; }
+button::after { border: 0; }
+.page { padding: 28rpx 28rpx 130rpx; }
+.card {
+  background: #fff;
+  border: 1rpx solid #e5ede8;
+  border-radius: 24rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 8rpx 30rpx rgba(26, 55, 44, .035);
+}
+
+.title { font-size: 38rpx; font-weight: 700; }
+.subtitle, .muted { color: #65766d; font-size: 24rpx; }
+.section { font-size: 29rpx; font-weight: 700; margin: 28rpx 0 18rpx; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; }
+.wrap { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.primary { background: #12866a; color: #fff; }
+.secondary { background: #eaf5ef; color: #14765e; }
+.danger { color: #c44c4c; background: #fff3f2; }
+.field { margin: 22rpx 0; }
+.label { display: block; color: #51655c; font-size: 25rpx; margin-bottom: 12rpx; }
+.input {
+  background: #f4f7f5;
+  border: 1rpx solid #e4ebe7;
+  border-radius: 14rpx;
+  padding: 20rpx;
+  min-height: 40rpx;
+}
+
+.error { color: #c44545; font-size: 24rpx; overflow-wrap: anywhere; }
+.empty { text-align: center; color: #65766d; padding: 65rpx 20rpx; }
+.badge { font-size: 22rpx; border-radius: 20rpx; padding: 6rpx 14rpx; background: #edf3ef; white-space: nowrap; }
+.small-button { font-size: 23rpx; line-height: 2.2; padding: 0 18rpx; margin: 0; }
+.spacer { height: 20rpx; }

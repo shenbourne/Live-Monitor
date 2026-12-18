@@ -1,14 +1,15 @@
-name: live-monitor
 services:
   live-monitor:
-    image: ${wizard_image_url:-shenbourne/live-monitor:latest}
-    pull_policy: missing
+    image: shenbourne/live-monitor:1.2.0
     container_name: live-monitor
-    user: "${TRIM_UID:-10001}:${TRIM_GID:-10001}"
     restart: unless-stopped
     ports:
       - "${TRIM_SERVICE_PORT:-8089}:8080"
     volumes:
-      - "${TRIM_PKGVAR}/data:/data"
+      - "fnos-live-monitor-data:/data"
     environment:
       APP_ACCESS_PASSWORD: "${wizard_access_password:-}"
+
+volumes:
+  fnos-live-monitor-data:
+    name: fnos-live-monitor-data

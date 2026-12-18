@@ -1,0 +1,6 @@
+<view class="page"><view class="title">概览与记录</view>
+<view wx:if="{{error}}" class="error">{{error}}</view>
+<view class="card totals row"><view><view class="number">{{live}}</view><view class="muted">直播中</view></view><view><view class="number">{{total}}</view><view class="muted">监控总数</view></view><view><view class="number">{{alerts}}</view><view class="muted">异常</view></view></view>
+<view class="section">平台健康</view><view class="grid"><view wx:for="{{platforms}}" wx:key="key" class="card platform"><view class="row"><text style="color:{{item.color}}">{{item.name}}</text><text class="badge">{{item.health}}</text></view><view class="platform-count">{{item.live}} <text class="muted">/ {{item.total}} 在线</text></view><view wx:if="{{item.backoff}}" class="muted">退避至 {{item.backoff}}</view><view wx:if="{{item.lastError}}" class="error">{{item.lastError}}</view></view></view>
+<view class="section">最近开播记录</view><view wx:if="{{!sessions.length}}" class="empty">暂无开播记录</view>
+<view wx:for="{{sessions}}" wx:key="id" class="card"><view class="row"><text>{{item.streamer_name || item.room_id}}</text><text class="badge">{{item.platformName}}</text></view><view class="session-title">{{item.title || '暂无标题'}}</view><view class="muted">{{item.start}} → {{item.end}} · {{item.duration}}</view></view></view>

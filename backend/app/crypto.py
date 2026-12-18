@@ -27,6 +27,7 @@ class SecretBox:
                     temporary.unlink(missing_ok=True)
             key = path.read_bytes().strip()
         self.fernet = Fernet(key)
+        self.image_proxy_key = hmac.digest(key, b"live-monitor/image-proxy/v1", "sha256")
 
     def encrypt(self, plain: str) -> str:
         return self.fernet.encrypt(plain.encode()).decode()

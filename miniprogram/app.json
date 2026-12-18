@@ -1,0 +1,14 @@
+{
+  "pages": ["pages/rooms/rooms", "pages/sessions/sessions", "pages/settings/settings", "pages/login/login"],
+  "window": { "navigationBarTitleText": "Live Monitor", "navigationBarBackgroundColor": "#f6f8f7", "navigationBarTextStyle": "black", "backgroundColor": "#f6f8f7" },
+  "tabBar": {
+    "color": "#84918c", "selectedColor": "#12866a", "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/rooms/rooms", "text": "直播间", "iconPath": "assets/rooms.png", "selectedIconPath": "assets/rooms-active.png" },
+      { "pagePath": "pages/sessions/sessions", "text": "概览", "iconPath": "assets/sessions.png", "selectedIconPath": "assets/sessions-active.png" },
+      { "pagePath": "pages/settings/settings", "text": "设置", "iconPath": "assets/settings.png", "selectedIconPath": "assets/settings-active.png" }
+    ]
+  },
+  "sitemapLocation": "sitemap.json",
+  "style": "v2"
+}

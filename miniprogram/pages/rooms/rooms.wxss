@@ -1,0 +1,70 @@
+.heading { margin: 10rpx 0 30rpx; }
+.filters { margin-bottom: 26rpx; }
+.pill { padding: 12rpx 23rpx; border-radius: 40rpx; background: #fff; color: #65776d; font-size: 24rpx; }
+.pill.active { background: #d8f1e5; color: #08775a; font-weight: 700; }
+.group { font-size: 24rpx; color: #65766d; margin-top: 20rpx; }
+.room { display: flex; gap: 22rpx; padding: 18rpx; }
+.room.live { border-color: #9edcc1; background: #fafffc; }
+.cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 190rpx;
+  height: 150rpx;
+  border-radius: 14rpx;
+  color: white;
+  font-weight: 700;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.cover image { width: 100%; height: 100%; }
+.room-body { flex: 1; min-width: 0; }
+.name, .room-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { font-weight: 700; }
+.room-title { font-size: 25rpx; margin: 18rpx 0; color: #5b6d63; }
+.online { color: #118263; }
+.dot {
+  display: inline-block;
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #18bc88;
+  margin-right: 7rpx;
+  animation: pulse 1.8s infinite;
+}
+@keyframes pulse { 50% { opacity: .3; transform: scale(.7); } }
+.fab {
+  position: fixed;
+  right: 38rpx;
+  bottom: 48rpx;
+  width: 98rpx;
+  height: 98rpx;
+  line-height: 98rpx;
+  border-radius: 50%;
+  background: #12866a;
+  color: white;
+  font-size: 52rpx;
+  box-shadow: 0 8rpx 26rpx #12866a55;
+  padding: 0;
+}
+.overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(0, 0, 0, .4);
+  display: flex;
+  align-items: flex-end;
+  z-index: 10;
+}
+.sheet {
+  width: 100%;
+  max-height: 85vh;
+  overflow: auto;
+  padding: 24rpx 30rpx 40rpx;
+  background: white;
+  border-radius: 28rpx 28rpx 0 0;
+  box-sizing: border-box;
+}
+.sheet button { margin-top: 14rpx; }

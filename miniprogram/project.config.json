@@ -1,0 +1,8 @@
+{
+  "description": "Live Monitor 原生微信小程序",
+  "appid": "touristappid",
+  "projectname": "live-monitor",
+  "miniprogramRoot": "./",
+  "setting": { "es6": true, "enhance": true, "postcss": true, "urlCheck": true },
+  "packOptions": { "ignore": [{ "type": "folder", "value": "tests" }] }
+}
