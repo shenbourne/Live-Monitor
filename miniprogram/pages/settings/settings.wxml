@@ -28,6 +28,17 @@
   </view>
 </view>
 <view class="section">推送渠道</view><view class="card"><view wx:if="{{!channels.length}}" class="muted">暂无渠道，请在 Web 端创建。</view><view wx:for="{{channels}}" wx:key="id" class="channel row"><view><view>{{item.name}}</view><view class="muted">{{item.type}}</view></view><view class="row"><button class="secondary small-button" data-id="{{item.id}}" bindtap="testChannel">测试</button><switch checked="{{item.enabled}}" color="#12866a" data-id="{{item.id}}" bindchange="channelToggle"/></view></view></view>
-<view class="section">当前连接</view><view class="card"><text class="muted">{{connection.baseUrl || '未配置'}}</text>
-<view class="section">Cloudflare Access 服务令牌（可选）</view><view class="field"><text class="label">Client ID</text><input class="input" value="{{cfClientId}}" data-field="cfClientId" bindinput="cfInput" placeholder="CF-Access-Client-Id"/></view><view class="field"><text class="label">Client Secret</text><input class="input" password value="{{cfClientSecret}}" data-field="cfClientSecret" bindinput="cfInput" placeholder="CF-Access-Client-Secret"/></view>
-<button class="secondary" disabled="{{busy}}" bindtap="saveCf">验证并保存服务令牌</button><view class="spacer"></view><button bindtap="reconnect">重新连接 / 退出登录</button></view></view>
+<view class="section">连接配置</view><view class="card">
+  <view class="wrap">
+    <button class="secondary small-button" disabled="{{busy}}" bindtap="pasteFromClipboard">从剪贴板一键粘贴配置</button>
+    <button class="secondary small-button" disabled="{{busy}}" bindtap="copyConnectionBundle">一键复制连接配置</button>
+  </view>
+  <view class="field"><text class="label">后端 HTTPS 地址</text><input class="input" maxlength="-1" value="{{connectionDraft.baseUrl}}" data-field="baseUrl" bindinput="connectionInput" disabled="{{busy}}"/></view>
+  <view class="field"><text class="label">访问密码（可选）</text><input class="input" password maxlength="-1" value="{{connectionDraft.password}}" data-field="password" bindinput="connectionInput" disabled="{{busy}}"/></view>
+  <view class="field"><text class="label">登录令牌（可选）</text><input class="input" password maxlength="-1" value="{{connectionDraft.token}}" data-field="token" bindinput="connectionInput" disabled="{{busy}}"/></view>
+  <view class="section">Cloudflare Access 服务令牌（可选）</view>
+  <view class="field"><text class="label">Client ID</text><input class="input" maxlength="-1" value="{{connectionDraft.cfClientId}}" data-field="cfClientId" bindinput="connectionInput" disabled="{{busy}}" placeholder="CF-Access-Client-Id"/></view>
+  <view class="field"><text class="label">Client Secret</text><input class="input" password maxlength="-1" value="{{connectionDraft.cfClientSecret}}" data-field="cfClientSecret" bindinput="connectionInput" disabled="{{busy}}" placeholder="CF-Access-Client-Secret"/></view>
+  <button class="secondary" disabled="{{busy}}" bindtap="saveConnection">验证并保存连接</button>
+  <view class="spacer"></view><button bindtap="reconnect">重新连接 / 退出登录</button>
+</view></view>

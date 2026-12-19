@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Live-Monitor Cookie 同步",
+  "version": "1.2.2",
+  "description": "一键读取本机直播平台 Cookie 并通过正式 Bearer 鉴权同步至自建 Live-Monitor 实例",
+  "permissions": [
+    "cookies",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.douyin.com/*",
+    "https://*.bilibili.com/*",
+    "https://*.huya.com/*",
+    "https://*.douyu.com/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Live-Monitor Cookie 同步",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}

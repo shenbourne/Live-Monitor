@@ -79,6 +79,10 @@ class Auth:
             if request.method != "GET" or request.url.path not in TOKEN_ROUTES:
                 raise HTTPException(403, "此 API Token 仅允许读取直播状态与主播列表")
             return
+        if (request.method, request.url.path) == ("POST", "/api/v1/auth/login"):
+            media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if media_type == "application/json":
+                return
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             origin = request.headers.get("origin")
             if request.headers.get("sec-fetch-site") == "cross-site" or (

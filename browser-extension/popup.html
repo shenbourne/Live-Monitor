@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live-Monitor Cookie 同步</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon-48.png" alt="Live-Monitor" width="28" height="28">
+        <div class="brand-text">
+          <h1>Live-Monitor</h1>
+          <span class="brand-sub">Cookie 同步助手 · Bearer 鉴权</span>
+        </div>
+      </div>
+      <span id="connPill" class="pill pill-muted">未配置</span>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="section-label">选择平台</span>
+        <button id="refreshCookiesBtn" type="button" class="link-btn" title="重新读取浏览器 Cookie">重新检测</button>
+      </div>
+
+      <div id="platformTabs" class="platform-grid" role="tablist" aria-label="直播平台">
+        <button type="button" class="platform-tab is-active" data-platform="douyin" role="tab" aria-selected="true">
+          <span class="dot dot-douyin"></span>抖音
+        </button>
+        <button type="button" class="platform-tab" data-platform="bilibili" role="tab" aria-selected="false">
+          <span class="dot dot-bilibili"></span>B站
+        </button>
+        <button type="button" class="platform-tab" data-platform="huya" role="tab" aria-selected="false">
+          <span class="dot dot-huya"></span>虎牙
+        </button>
+        <button type="button" class="platform-tab" data-platform="douyu" role="tab" aria-selected="false">
+          <span class="dot dot-douyu"></span>斗鱼
+        </button>
+      </div>
+
+      <div id="cookieSummaryBox" class="summary-box">
+        <div id="cookieSummaryText" class="summary-text">正在读取本机浏览器 Cookie...</div>
+        <div id="cookieFieldBadges" class="field-badges"></div>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="checkAfterSync" type="checkbox" checked>
+        <span>同步后立即刷新检测并回读平台状态</span>
+      </label>
+
+      <div class="action-stack">
+        <button id="syncBtn" type="button" class="btn btn-primary">一键同步到 Live-Monitor</button>
+        <button id="copyBtn" type="button" class="btn btn-secondary">复制 Header 字符串</button>
+      </div>
+    </section>
+
+    <section id="statusCard" class="status-banner is-hidden" role="status" aria-live="polite">
+      <div id="statusTitle" class="status-title"></div>
+      <div id="statusDetail" class="status-detail"></div>
+    </section>
+
+    <details id="configPanel" class="card config-panel">
+      <summary class="config-summary">
+        <span>连接配置</span>
+        <span id="tokenStateText" class="token-state"></span>
+      </summary>
+
+      <form id="configForm" class="config-body" autocomplete="off">
+        <div class="config-toolbar">
+          <button id="pasteConfigBtn" type="button" class="btn btn-sm btn-secondary">从剪贴板一键粘贴</button>
+          <button id="copyConfigBtn" type="button" class="btn btn-sm btn-outline">复制一键配置串</button>
+          <div id="pasteFallbackBox" class="paste-fallback is-hidden">
+            <textarea id="pasteFallbackInput" class="paste-fallback-input" aria-label="连接配置文本" placeholder="在此粘贴连接配置" spellcheck="false" rows="4"></textarea>
+            <button id="parseFallbackBtn" type="button" class="btn btn-sm btn-primary">解析并填充</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="baseUrlInput">后端地址</label>
+          <input
+            id="baseUrlInput"
+            name="baseUrl"
+            type="url"
+            placeholder="http://192.168.1.10:8089 或 https://live.example.com"
+            spellcheck="false"
+          >
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="passwordInput">访问密码（方式 A Bearer 登录）</label>
+            <button id="clearTokenBtn" type="button" class="link-btn is-hidden">清除已缓存 Token</button>
+          </div>
+          <input
+            id="passwordInput"
+            name="password"
+            type="password"
+            placeholder="填写 Live-Monitor 访问密码以自动获取 Bearer Token"
+          >
+        </div>
+
+        <details class="advanced-box" id="advancedOptions">
+          <summary>高级选项：手动 Bearer Token / Cloudflare Access</summary>
+          <div class="advanced-body">
+            <div class="field">
+              <label for="manualTokenInput">手动填入 / 更新 Bearer Token（可选）</label>
+              <input
+                id="manualTokenInput"
+                name="manualToken"
+                type="password"
+                placeholder="留空则使用访问密码自动登录获取"
+                spellcheck="false"
+              >
+            </div>
+
+            <div class="field">
+              <label for="cfClientIdInput">CF-Access-Client-Id（可选）</label>
+              <input
+                id="cfClientIdInput"
+                name="cfClientId"
+                type="text"
+                placeholder="Cloudflare Access Service Token Client ID"
+                spellcheck="false"
+              >
+            </div>
+
+            <div class="field">
+              <label for="cfClientSecretInput">CF-Access-Client-Secret（可选）</label>
+              <input
+                id="cfClientSecretInput"
+                name="cfClientSecret"
+                type="password"
+                placeholder="Cloudflare Access Service Token Client Secret"
+                spellcheck="false"
+              >
+            </div>
+          </div>
+        </details>
+
+        <div class="config-actions">
+          <button id="saveConfigBtn" type="submit" class="btn btn-secondary">保存配置</button>
+          <button id="testConnBtn" type="button" class="btn btn-outline">测试连接</button>
+        </div>
+      </form>
+    </details>
+
+    <footer id="lastSyncFooter" class="footer is-hidden"></footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

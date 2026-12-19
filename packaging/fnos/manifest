@@ -1,8 +1,8 @@
 appname=live-monitor
-version=1.2.1
+version=1.2.2
 display_name=直播监控
 desc=监控哔哩哔哩、虎牙、斗鱼和抖音直播状态，支持开播推送与历史查询。
-changelog=抖音串行节流、首错退避和访客 Cookie 维护，小程序支持更新及清空平台 Cookie，网页和小程序标示检测受限的直播间。
+changelog=修复网页直播间开播状态列的垂直对齐，支持浏览器扩展跨源 JSON 登录与 Cookie 同步，扩展和微信小程序可一键导入及导出连接配置。
 platform=all
 source=thirdparty
 maintainer=shenbourne

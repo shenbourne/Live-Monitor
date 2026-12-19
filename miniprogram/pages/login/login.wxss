@@ -2,3 +2,4 @@
 .brand { width: 120rpx; height: 120rpx; margin-bottom: 32rpx; }
 .intro { margin: 14rpx 0 36rpx; }
 .primary { margin-top: 30rpx; }
+.action-row { margin-bottom: 20rpx; }

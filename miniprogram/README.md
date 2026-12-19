@@ -1,6 +1,6 @@
 # Live Monitor 微信小程序
 
-原生小程序，无需安装依赖或构建。后端需要 Live Monitor `1.2.1` 或更高版本，以支持 Bearer 会话鉴权、签名图片代理和平台 Cookie 清空。
+原生小程序，无需安装依赖或构建。建议搭配 Live Monitor `1.2.2` 或更高版本，便于与浏览器扩展同步连接配置。后端提供 Bearer 会话鉴权、签名图片代理和平台 Cookie 清空。
 
 1. 在微信开发者工具选择“导入项目”，目录选择本 `miniprogram` 目录。`touristappid` 仅用于本地预览；在 `project.config.json` 中替换为自己的小程序 AppID。
 2. 在微信公众平台为该小程序配置后端 HTTPS 域名为合法 **request** 和 **downloadFile** 域名。域名证书、端口及域名格式须符合微信要求。
@@ -22,3 +22,22 @@
 在「设置 → 平台 Cookie 配置」选择抖音、B 站、虎牙或斗鱼，可查看配置状态、粘贴新 Cookie，或清空所选平台的 Cookie。保存或清空成功后，点击「立即刷新直播状态」即可检测。平台认证或限流期间，直播间列表显示「上次直播 · 检测受限」。
 
 在 `miniprogram/` 目录运行 `node --test` 可验证请求鉴权、Cookie 更新和直播状态展示。
+
+## 一键粘贴与导出连接配置
+
+连接页（登录页）与设置页均提供 **「从剪贴板一键粘贴配置」** 按钮，设置页额外提供 **「一键复制连接配置」** 按钮，支持以下格式：
+
+1. **`lmcfg://` 单行紧凑串**：`lmcfg://<base64url(utf8-json)>`，由「一键复制」生成，可在小程序与浏览器扩展间无损往返。
+2. **JSON 对象**：如 `{"baseUrl":"...","password":"...","token":"...","cfClientId":"...","cfClientSecret":"..."}`，兼容蛇形/短横线/大小写变体键名（`base_url`、`url`、`cf_client_id`、`CF-Access-Client-Id`、`client_id`、`cf_client_secret`、`CF-Access-Client-Secret`、`client_secret` 等）。
+3. **多行 `KEY=VALUE` / `KEY: VALUE` 文本**（原生兼容用户本机 `live-monitor-cf-service-token.txt` 整段复制）：
+   - 自动忽略空行与 `#` 开头注释行；
+   - 按第一个 `=` 或 `:` 切分（`https://` 不会被截断）；
+   - 自动去除值首尾空白与成对单/双引号；
+   - 键名归一化映射：`baseUrl`/`password`/`token`/`cfClientId`/`cfClientSecret` 对应常见变体。
+4. **裸 URL**：若整段文本仅为单个 `https://...` 或 `http://...`，自动识别为 `baseUrl`。
+
+粘贴时仅回填文本中实际出现且非空的字段，保留表单中的其他值。成功时提示已填充的字段名，例如「已填充：后端地址、Client ID、Client Secret」。格式有误时提示支持的配置格式。
+
+设置页粘贴后可先检查表单，再点击「验证并保存连接」。访问密码只用于登录，保存连接后会清空密码输入框。
+
+「一键复制连接配置」会把当前表单的非空字段打包为单行 `lmcfg://...` 写入剪贴板，供小程序或浏览器扩展粘贴。配置串包含表单中填写的凭据，请通过可信渠道传递。

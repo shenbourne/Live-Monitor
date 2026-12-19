@@ -33,6 +33,30 @@ async def test_bearer_session_and_readonly_compatibility(client):
     assert not (await client.get("/api/v1/auth/me", headers=session)).json().get("authenticated", False)
 
 
+async def test_cross_origin_extension_json_login_and_csrf_protection(client):
+    assert (await client.put("/api/v1/settings", json={"access_password": "ext-pass"})).status_code == 200
+    ext_headers = {
+        "Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+        "Sec-Fetch-Site": "cross-site",
+    }
+    # Cross-origin JSON password login is allowed and returns a Bearer session token on valid password
+    assert (await client.post("/api/v1/auth/login", headers=ext_headers, json={"password": "wrong"})).status_code == 401
+    login = await client.post("/api/v1/auth/login", headers=ext_headers, json={"password": "ext-pass"})
+    assert login.status_code == 200 and login.json()["authenticated"] and login.json()["token"]
+
+    # Non-JSON cross-origin login (e.g. HTML form / no-cors text/plain) is still blocked by CSRF check
+    form_headers = {**ext_headers, "Content-Type": "text/plain"}
+    assert (await client.post("/api/v1/auth/login", headers=form_headers, content='{"password":"ext-pass"}')).status_code == 403
+
+    # Cross-origin mutations without Bearer token remain blocked by CSRF check
+    assert (await client.put("/api/v1/settings", headers=ext_headers, json={"poll_interval": 30})).status_code == 403
+
+    # Cross-origin mutations with valid Bearer session token succeed
+    bearer_headers = {**ext_headers, "Authorization": "Bearer " + login.json()["token"]}
+    assert (await client.get("/api/v1/settings", headers=bearer_headers)).status_code == 200
+    assert (await client.put("/api/v1/settings", headers=bearer_headers, json={"poll_interval": 30})).status_code == 200
+
+
 async def test_streamer_optional_proxy_urls(app, client):
     response = await client.post("/api/v1/streamers", json={"platform": "huya", "room_id": "test"})
     identifier = response.json()["id"]

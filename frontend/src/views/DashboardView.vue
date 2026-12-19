@@ -350,11 +350,12 @@ onUnmounted(() => {
 
           <!-- Group Tag & Status Column -->
           <div class="room-status-wrap">
-            <span v-if="item.group_name" class="tag">{{ item.group_name }}</span>
+            <span v-if="item.group_name" class="tag" :title="item.group_name">{{ item.group_name }}</span>
             <div class="room-status">
-              <span v-if="restricted(item)" class="tag warn">
-                <VsIcon name="warning" :size="11" /> 上次直播 · 检测受限
-              </span>
+              <template v-if="restricted(item)">
+                <span class="status-dot warn" />
+                <span class="status-text warn">上次直播 · 检测受限</span>
+              </template>
               <template v-else-if="item.live_status === 'live'">
                 <span class="status-dot live" />
                 <span class="status-text live">直播中</span>

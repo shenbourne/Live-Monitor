@@ -1,4 +1,6 @@
 **
+miniprogram/
+browser-extension/
 !Dockerfile
 !backend/
 !backend/pyproject.toml
