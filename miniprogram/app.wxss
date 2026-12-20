@@ -5,8 +5,16 @@ page {
   font-size: 28rpx;
 }
 
-button { border: 0; border-radius: 18rpx; font-size: 28rpx; line-height: 2.7; }
-button::after { border: 0; }
+.action-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  line-height: 1.2;
+  text-align: center;
+}
+.is-disabled { opacity: .5; pointer-events: none; }
+.button-hover { opacity: .78; transform: scale(.985); }
 .page { padding: 28rpx 28rpx 130rpx; }
 .card {
   background: #fff;
@@ -38,5 +46,5 @@ button::after { border: 0; }
 .error { color: #c44545; font-size: 24rpx; overflow-wrap: anywhere; }
 .empty { text-align: center; color: #65766d; padding: 65rpx 20rpx; }
 .badge { font-size: 22rpx; border-radius: 20rpx; padding: 6rpx 14rpx; background: #edf3ef; white-space: nowrap; }
-.small-button { font-size: 23rpx; line-height: 2.2; padding: 0 18rpx; margin: 0; }
+.small-button { font-size: 23rpx; }
 .spacer { height: 20rpx; }

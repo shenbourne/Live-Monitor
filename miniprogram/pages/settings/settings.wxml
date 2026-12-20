@@ -1,37 +1,37 @@
-<view class="page"><view class="title">设置</view>
+<view class="page settings-page"><view class="title">设置</view>
 <view wx:if="{{error}}" class="error">{{error}}</view>
 <view class="section">监控参数</view><view class="card" wx:if="{{settings}}">
   <view class="field"><text class="label">统一轮询间隔（秒，5–86400）</text><input class="input" type="number" value="{{settings.poll_interval}}" data-field="poll_interval" bindinput="input"/></view>
   <view class="field"><text class="label">请求超时（秒，1–120）</text><input class="input" type="number" value="{{settings.request_timeout}}" data-field="request_timeout" bindinput="input"/></view>
   <view class="field"><text class="label">开播确认次数（1–20）</text><input class="input" type="number" value="{{settings.online_confirmations}}" data-field="online_confirmations" bindinput="input"/></view>
   <view class="field"><text class="label">下播确认次数（1–20）</text><input class="input" type="number" value="{{settings.offline_confirmations}}" data-field="offline_confirmations" bindinput="input"/></view>
-  <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="save">保存监控设置</button>
+  <view class="primary settings-wide-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="save">保存监控设置</view>
 </view>
 <view class="section">平台 Cookie 配置</view>
 <view class="card" wx:if="{{settings}}">
-  <view class="wrap">
-    <button wx:for="{{cookiePlatforms}}" wx:key="key"
-      class="small-button {{cookiePlatform === item.key ? 'primary' : 'secondary'}}"
-      data-platform="{{item.key}}" bindtap="selectCookiePlatform" disabled="{{cookieBusy}}">
-      {{item.name}} · {{item.configured ? '已配置' : '未配置'}}
-    </button>
+  <view class="cookie-platform-grid">
+    <view wx:for="{{cookiePlatforms}}" wx:key="key"
+      class="cookie-platform-button action-button {{cookiePlatform === item.key ? 'primary' : 'secondary'}}"
+      data-platform="{{item.key}}" bindtap="selectCookiePlatform" role="button" hover-class="button-hover">
+      <text class="cookie-platform-name">{{item.name}}</text>
+      <text class="cookie-platform-state"><text class="cookie-dot {{item.configured ? 'configured' : ''}}"></text>{{item.configured ? '已配置' : '未配置'}}</text>
+    </view>
   </view>
   <view class="field">
     <input class="input" password maxlength="-1" value="{{cookieDraft}}" bindinput="inputCookie"
       disabled="{{cookieBusy || checking}}" placeholder="粘贴新 Cookie"/>
   </view>
-  <view class="row cookie-actions">
-    <button class="primary small-button" bindtap="saveCookie" loading="{{cookieBusy}}" disabled="{{cookieBusy || checking}}">保存 Cookie</button>
-    <button class="danger small-button" bindtap="clearCookie" disabled="{{cookieBusy || checking}}">清空 Cookie</button>
-    <button wx:if="{{canCheck}}" class="secondary small-button" bindtap="checkAll" loading="{{checking}}"
-      disabled="{{cookieBusy || checking}}">立即刷新直播状态</button>
+  <view class="cookie-actions">
+    <view class="primary cookie-action-button action-button {{cookieBusy || checking ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="saveCookie">保存 Cookie</view>
+    <view class="danger cookie-action-button action-button {{cookieBusy || checking ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="clearCookie">清空 Cookie</view>
+    <view wx:if="{{canCheck}}" class="secondary cookie-action-button cookie-refresh-button action-button {{cookieBusy || checking ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="checkAll">立即刷新直播状态</view>
   </view>
 </view>
-<view class="section">推送渠道</view><view class="card"><view wx:if="{{!channels.length}}" class="muted">暂无渠道，请在 Web 端创建。</view><view wx:for="{{channels}}" wx:key="id" class="channel row"><view><view>{{item.name}}</view><view class="muted">{{item.type}}</view></view><view class="row"><button class="secondary small-button" data-id="{{item.id}}" bindtap="testChannel">测试</button><switch checked="{{item.enabled}}" color="#12866a" data-id="{{item.id}}" bindchange="channelToggle"/></view></view></view>
+<view class="section">推送渠道</view><view class="card"><view wx:if="{{!channels.length}}" class="muted">暂无渠道，请在 Web 端创建。</view><view wx:for="{{channels}}" wx:key="id" class="channel row"><view><view>{{item.name}}</view><view class="muted">{{item.type}}</view></view><view class="channel-actions"><view class="secondary small-button channel-test-button action-button" role="button" hover-class="button-hover" data-id="{{item.id}}" bindtap="testChannel">测试</view><switch checked="{{item.enabled}}" color="#12866a" data-id="{{item.id}}" bindchange="channelToggle"/></view></view></view>
 <view class="section">连接配置</view><view class="card">
-  <view class="wrap">
-    <button class="secondary small-button" disabled="{{busy}}" bindtap="pasteFromClipboard">从剪贴板一键粘贴配置</button>
-    <button class="secondary small-button" disabled="{{busy}}" bindtap="copyConnectionBundle">一键复制连接配置</button>
+  <view class="connection-actions">
+    <view class="secondary connection-action-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="pasteFromClipboard">粘贴连接配置</view>
+    <view class="secondary connection-action-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="copyConnectionBundle">复制连接配置</view>
   </view>
   <view class="field"><text class="label">后端 HTTPS 地址</text><input class="input" maxlength="-1" value="{{connectionDraft.baseUrl}}" data-field="baseUrl" bindinput="connectionInput" disabled="{{busy}}"/></view>
   <view class="field"><text class="label">访问密码（可选）</text><input class="input" password maxlength="-1" value="{{connectionDraft.password}}" data-field="password" bindinput="connectionInput" disabled="{{busy}}"/></view>
@@ -39,6 +39,6 @@
   <view class="section">Cloudflare Access 服务令牌（可选）</view>
   <view class="field"><text class="label">Client ID</text><input class="input" maxlength="-1" value="{{connectionDraft.cfClientId}}" data-field="cfClientId" bindinput="connectionInput" disabled="{{busy}}" placeholder="CF-Access-Client-Id"/></view>
   <view class="field"><text class="label">Client Secret</text><input class="input" password maxlength="-1" value="{{connectionDraft.cfClientSecret}}" data-field="cfClientSecret" bindinput="connectionInput" disabled="{{busy}}" placeholder="CF-Access-Client-Secret"/></view>
-  <button class="secondary" disabled="{{busy}}" bindtap="saveConnection">验证并保存连接</button>
-  <view class="spacer"></view><button bindtap="reconnect">重新连接 / 退出登录</button>
+  <view class="secondary settings-wide-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="saveConnection">验证并保存连接</view>
+  <view class="spacer"></view><view class="settings-wide-button action-button" role="button" hover-class="button-hover" bindtap="reconnect">重新连接 / 退出登录</view>
 </view></view>

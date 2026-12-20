@@ -4,7 +4,7 @@
   <view class="subtitle intro">随时查看直播状态，所有配置保存在本机。</view>
   <view class="card">
     <view class="action-row">
-      <button class="secondary small-button" disabled="{{busy}}" bindtap="pasteFromClipboard">从剪贴板一键粘贴配置</button>
+      <view class="secondary small-button login-paste-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="pasteFromClipboard">从剪贴板一键粘贴配置</view>
     </view>
     <view class="field"><text class="label">后端 HTTPS 地址</text><input class="input" maxlength="-1" placeholder="https://live.example.com" value="{{baseUrl}}" data-field="baseUrl" bindinput="input"/></view>
     <view class="field"><text class="label">访问密码（未启用时留空）</text><input class="input" password maxlength="-1" placeholder="请输入访问密码" value="{{password}}" data-field="password" bindinput="input"/></view>
@@ -13,6 +13,6 @@
     <view class="field"><text class="label">Client ID</text><input class="input" maxlength="-1" placeholder="CF-Access-Client-Id" value="{{cfClientId}}" data-field="cfClientId" bindinput="input"/></view>
     <view class="field"><text class="label">Client Secret</text><input class="input" password maxlength="-1" placeholder="CF-Access-Client-Secret" value="{{cfClientSecret}}" data-field="cfClientSecret" bindinput="input"/></view>
     <view wx:if="{{error}}" class="error">{{error}}</view>
-    <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="connect">连接</button>
+    <view class="primary login-connect-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="connect">连接</view>
   </view>
 </view>

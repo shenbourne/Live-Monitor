@@ -1,4 +1,48 @@
+.settings-page .settings-wide-button { width: 100%; min-height: 76rpx; border-radius: 18rpx; }
 .channel { padding: 16rpx 0; border-bottom: 1rpx solid #edf2ee; }
 .channel:last-child { border: 0; }
 .channel .muted { margin-top: 8rpx; }
-.cookie-actions { flex-wrap: wrap; justify-content: flex-start; }
+.channel-actions { display: flex; align-items: center; gap: 14rpx; flex: 0 0 auto; }
+.settings-page .channel-test-button { min-height: 58rpx; padding: 0 18rpx; }
+.cookie-platform-grid,
+.cookie-actions,
+.connection-actions {
+  display: grid;
+  width: 100%;
+  gap: 12rpx;
+}
+.cookie-platform-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.settings-page .cookie-platform-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 78rpx;
+  padding: 8rpx 3rpx;
+  line-height: 1.15;
+  white-space: normal;
+}
+.cookie-platform-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 23rpx; }
+.cookie-platform-state { display: flex; align-items: center; gap: 5rpx; max-width: 100%; overflow: hidden; font-size: 18rpx; white-space: nowrap; }
+.cookie-dot { width: 10rpx; height: 10rpx; flex: 0 0 10rpx; border-radius: 50%; background: #a9b7b0; }
+.cookie-dot.configured { background: #18bc88; }
+.cookie-actions,
+.connection-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-page .cookie-action-button,
+.settings-page .connection-action-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 68rpx;
+  padding-left: 8rpx;
+  padding-right: 8rpx;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.cookie-refresh-button { grid-column: 1 / -1; }

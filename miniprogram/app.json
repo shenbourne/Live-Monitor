@@ -1,5 +1,5 @@
 {
-  "pages": ["pages/rooms/rooms", "pages/sessions/sessions", "pages/settings/settings", "pages/login/login"],
+  "pages": ["pages/rooms/rooms", "pages/sessions/sessions", "pages/settings/settings", "pages/login/login", "pages/room-history/room-history"],
   "window": { "navigationBarTitleText": "Live Monitor", "navigationBarBackgroundColor": "#f6f8f7", "navigationBarTextStyle": "black", "backgroundColor": "#f6f8f7" },
   "tabBar": {
     "color": "#84918c", "selectedColor": "#12866a", "backgroundColor": "#ffffff",

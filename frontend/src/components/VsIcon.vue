@@ -13,6 +13,9 @@ export type IconName =
   | 'monitor'
   | 'chevron-down'
   | 'chevron-right'
+    | 'chevron-left'
+    | 'calendar'
+    | 'list'
   | 'external'
   | 'warning'
   | 'error'
@@ -98,6 +101,16 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 16 })
     </template>
     <template v-else-if="name === 'chevron-right'">
       <path d="m6 4 4 4-4 4" />
+    </template>
+    <template v-else-if="name === 'chevron-left'">
+      <path d="m10 4-4 4 4 4" />
+    </template>
+    <template v-else-if="name === 'calendar'">
+      <rect x="3" y="4" width="10" height="10" rx="1.5" ry="1.5" />
+      <path d="M8 2v2M8 14v-2M2 8h2M14 8h-2" />
+    </template>
+    <template v-else-if="name === 'list'">
+      <path d="M4 6h8M4 10h8M4 14h4" />
     </template>
     <template v-else-if="name === 'external'">
       <path d="M9.5 2.5h4v4M13.3 2.7 7.5 8.5" />

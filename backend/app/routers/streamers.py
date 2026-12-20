@@ -148,6 +148,20 @@ async def list_streamers(request: Request, proxy_images: bool = False):
     return rows
 
 
+@router.get("/streamers/{identifier}")
+async def get_streamer(identifier: int, request: Request, proxy_images: bool = False):
+    async with request.app.state.db.connect() as connection:
+        rows = await streamer_rows(connection, identifier)
+    if not rows:
+        raise HTTPException(404, "主播不存在")
+    row = rows[0]
+    if proxy_images:
+        box = request.app.state.secret_box
+        row["cover_proxy_url"] = signed_image_url(box, row["cover_url"])
+        row["avatar_proxy_url"] = signed_image_url(box, row["avatar_url"])
+    return row
+
+
 @router.get("/status/summary")
 async def summary(request: Request):
     state = request.app.state

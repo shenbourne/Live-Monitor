@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { api, messageFrom } from '../api/client'
 import {
   isLiveCheckRestricted,
@@ -22,6 +23,7 @@ import VsIcon from '../components/VsIcon.vue'
 
 const platformOrder: Platform[] = ['bilibili', 'douyin', 'douyu', 'huya']
 
+const router = useRouter()
 const streamers = ref<Streamer[]>([])
 const channels = ref<Channel[]>([])
 const summary = ref<Summary>()
@@ -85,6 +87,11 @@ function restricted(item: Streamer) {
 function elapsedText(item: Streamer) {
   if (!item.live_started_at) return ''
   return showDuration(Math.max(0, Math.floor((now.value - Date.parse(item.live_started_at)) / 1000)))
+}
+
+function openStreamerHistory(item: Streamer, event: MouseEvent) {
+  event.stopPropagation()
+  router.push(`/rooms/${item.id}/history`)
 }
 
 async function load() {
@@ -306,6 +313,7 @@ onUnmounted(() => {
           :key="item.id"
           class="room-row"
           :class="{ 'is-live': item.live_status === 'live' && !restricted(item), 'is-paused': !item.enabled }"
+          @click="openStreamerHistory(item, $event)"
         >
           <!-- Thumbnail -->
           <a
@@ -376,7 +384,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Right Controls (Toggle Switch + Check/Edit + 打开 + 删除) -->
-          <div class="room-controls">
+          <div class="room-controls" @click.stop>
             <button
               type="button"
               role="switch"

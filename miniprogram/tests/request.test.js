@@ -31,6 +31,9 @@ test('saved connection adds Cloudflare and Bearer headers to JSON requests', asy
   assert.equal(requests[0].header['CF-Access-Client-Secret'], 'test-secret')
   assert.equal(requests[0].header.Authorization, 'Bearer test-token')
   assert.equal(api.imageUrl('/api/v1/proxy/image?url=example'), 'https://live.example.com/api/v1/proxy/image?url=example')
+  assert.equal(api.imageUrl('/api/v1/proxy/image?url=example', 'https://other.example.com///'), 'https://other.example.com/api/v1/proxy/image?url=example')
+  assert.equal(api.imageUrl('https://cdn.example.com/image.jpg'), '')
+  assert.equal(api.imageUrl('https://live.example.com/api/v1/proxy/image?url=example'), 'https://live.example.com/api/v1/proxy/image?url=example')
 })
 
 test('Access redirect, HTML, and non-backend denial get a Cloudflare message', async () => {

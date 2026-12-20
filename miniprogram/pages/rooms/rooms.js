@@ -1,5 +1,6 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
+const roomView = require('../../utils/room-view')
 const platformOptions = [{ key: '', name: '自动识别' }, ...Object.keys(format.platforms).map(key => ({ key, name: format.platforms[key].name }))]
 const modes = [{ key: 'auto', name: '自动识别' }, { key: 'room_id', name: '房号' }, { key: 'uid', name: 'B站 UID' }, { key: 'douyin_id', name: '抖音号' }]
 Page({
@@ -15,10 +16,7 @@ Page({
   async refresh() {
     try {
       const [rows, summary] = await Promise.all([api.request('/api/v1/streamers?proxy_images=1'), api.request('/api/v1/status/summary')])
-      const items = rows.map(item => Object.assign({}, item, {
-        platformName: format.platforms[item.platform].name, color: format.platforms[item.platform].color,
-        image: api.imageUrl(item.cover_proxy_url), status: format.roomStatus(item, (summary.platforms || {})[item.platform])
-      }))
+      const items = rows.map(item => format.roomCard(item, (summary.platforms || {})[item.platform], api.imageUrl))
       const groups = ['全部分组', ...new Set(items.map(item => item.group_name).filter(Boolean))]
       const group = groups.slice(1).includes(this.data.group) ? this.data.group : ''
       this.setData({ items, groups, group, lastPoll: format.time(summary.last_poll_at) })
@@ -35,8 +33,13 @@ Page({
     this.setData({ group: index ? this.data.groups[index] : '' })
     this.filter()
   },
+  openHistory(event) {
+    wx.navigateTo({ url: '/pages/room-history/room-history?id=' + event.currentTarget.dataset.id })
+  },
   imageError(event) {
-    const items = this.data.items.map(item => item.id === event.currentTarget.dataset.id ? Object.assign({}, item, { image: '' }) : item)
+    const id = event.currentTarget.dataset.id
+    const kind = event.currentTarget.dataset.kind
+    const items = this.data.items.map(item => item.id === id ? roomView.nextImageState(item, kind) : item)
     this.setData({ items }); this.filter()
   },
   async checkAll() {
@@ -46,7 +49,9 @@ Page({
     catch (error) { wx.showToast({ title: error.message, icon: 'none' }) }
     finally { this.setData({ checking: false }) }
   },
-  openActions(event) { this.setData({ modal: 'actions', selected: this.data.items.find(item => item.id === event.currentTarget.dataset.id), error: '' }) },
+  openActions(event) {
+    this.setData({ modal: 'actions', selected: this.data.items.find(item => item.id === event.currentTarget.dataset.id), error: '' })
+  },
   close() { if (!this.data.saving) this.setData({ modal: '', error: '' }) },
   noop() {},
   copy() { wx.setClipboardData({ data: this.data.selected.room_url }); this.close() },

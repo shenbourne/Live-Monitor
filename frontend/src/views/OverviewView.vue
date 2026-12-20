@@ -1,42 +1,58 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { RouterLink } from 'vue-router'
 import { api, messageFrom } from '../api/client'
 import {
   platforms,
   showDate,
   showDuration,
-  type Channel,
+  showTimeShort,
   type Platform,
   type Session,
   type Streamer,
   type Summary,
 } from '../types'
 import { workbench } from '../stores/workbench'
+import {
+  parseIso,
+  formatDateOnly,
+  formatHourMinute,
+  dayStart,
+  splitAcrossMidnight,
+  windowBounds,
+  buildGanttLanes,
+  type DaySegment,
+  type GanttLane,
+  type TimelineBounds,
+} from '../utils/schedule'
 import PlatformBadge from '../components/PlatformBadge.vue'
-import StreamerCard from '../components/StreamerCard.vue'
 import StreamerModal from '../components/StreamerModal.vue'
 import VsIcon from '../components/VsIcon.vue'
 
+const router = useRouter()
+
 const streamers = ref<Streamer[]>([])
-const channels = ref<Channel[]>([])
 const summary = ref<Summary>()
-const todayLiveCount = ref<number>()
 const sessions = ref<Session[]>([])
-const sessionPlatform = ref<Platform | ''>('')
-const sessionStreamer = ref<number | ''>('')
-const offset = ref(0)
-const limit = 50
-const now = ref(Date.now())
-const showModal = ref(false)
-const editing = ref<Streamer>()
+const error = ref('')
 const loading = ref(true)
 const sessionsLoading = ref(true)
 const refreshing = ref(false)
 const pending = ref<number>()
-const error = ref('')
-let timer: number | undefined
+const now = ref(Date.now())
+const sessionPlatform = ref<Platform | ''>('')
+const sessionStreamer = ref<number | ''>('')
+const windowKind = ref<'24h' | '3d' | '7d'>('7d')
+const showModal = ref(false)
+const editing = ref<Streamer>()
+const ganttScrollLeft = ref(0)
+const ganttBody = ref<HTMLDivElement>()
+const ganttDragging = ref(false)
+const dragStartX = ref(0)
+const dragStartScrollLeft = ref(0)
 let clock: number | undefined
+let timer: number | undefined
 let requestId = 0
 
 const liveStreamers = computed(() => streamers.value.filter(item => item.live_status === 'live'))
@@ -45,6 +61,44 @@ const platformAlerts = computed(() =>
     ? (Object.keys(platforms) as Platform[]).filter(item => summary.value?.platforms[item]?.health_status !== 'healthy')
     : [],
 )
+
+const bounds = computed(() => windowBounds(windowKind.value, new Date(now.value)))
+const boundsPlain = bounds
+const ganttLabelWidth = 220
+const timelineWidth = computed(() => bounds.value.minutes * bounds.value.pxPerMinute)
+const timeTicks = computed(() => {
+  const ticks: { offset: number; date: string; time: string }[] = []
+  for (let minute = 0; minute < bounds.value.minutes; minute += 60) {
+    const tick = new Date(bounds.value.start.getTime() + minute * 60_000)
+    ticks.push({
+      offset: minute * bounds.value.pxPerMinute,
+      date: `${tick.getMonth() + 1}/${tick.getDate()}`,
+      time: formatHourMinute(tick),
+    })
+  }
+  return ticks
+})
+
+const ganttLanes = computed(() => {
+  const lanes = buildGanttLanes(
+    sessions.value,
+    streamers.value.map(item => ({ id: item.id, nickname: item.nickname, alias: item.alias, room_id: item.room_id, platform: item.platform })),
+    bounds.value,
+    new Date(now.value),
+  )
+  const laneMap = new Map<number, GanttLane>()
+  for (const lane of lanes) laneMap.set(lane.streamerId, lane)
+  return streamers.value.map(item => laneMap.get(item.id) ?? { streamerId: item.id, streamerName: item.alias || item.nickname || item.room_id, platform: item.platform, segments: [], liveSegment: null })
+})
+
+const platformColor: Record<Platform, string> = {
+  bilibili: '#e24989',
+  douyin: '#fe6b00',
+  douyu: '#13a9ce',
+  huya: '#f7a600',
+}
+
+const isLive = (session: Session) => session.ended_at === null
 
 function isToday(iso: string) {
   const dt = new Date(iso)
@@ -55,16 +109,19 @@ function isToday(iso: string) {
     && dt.getDate() === current.getDate()
 }
 
+const openDetail = (session: Session, event: MouseEvent) => {
+  event.stopPropagation()
+  window.dispatchEvent(new CustomEvent('live-monitor:open-streamer-history', { detail: { streamerId: session.streamer_id, sessionId: session.id } }))
+}
+
 async function loadOverview() {
   try {
-    const [rows, stats, recentSessions] = await Promise.all([
+    const [rows, stats] = await Promise.all([
       api<Streamer[]>('/streamers'),
       api<Summary>('/status/summary'),
-      api<Session[]>('/sessions?limit=500'),
     ])
     streamers.value = rows
     summary.value = stats
-    todayLiveCount.value = recentSessions.filter(item => isToday(item.started_at)).length
     workbench.streamers = rows
     workbench.summary = stats
     workbench.lastSyncedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -79,12 +136,19 @@ async function loadOverview() {
 async function loadSessions() {
   const current = ++requestId
   sessionsLoading.value = true
-  const params = new URLSearchParams({ limit: String(limit), offset: String(offset.value) })
+  const params = new URLSearchParams()
+  params.set('limit', '2000')
+  params.set('offset', '0')
   if (sessionPlatform.value) params.set('platform', sessionPlatform.value)
   if (sessionStreamer.value) params.set('streamer_id', String(sessionStreamer.value))
+  params.set('start_at', bounds.value.start.toISOString())
+  params.set('end_at', bounds.value.end.toISOString())
   try {
     const response = await api<Session[]>(`/sessions?${params}`)
-    if (current === requestId) sessions.value = response
+    if (current === requestId) {
+      sessions.value = response
+      centerGanttOnNow()
+    }
   } catch (failure) {
     if (current === requestId) error.value = messageFrom(failure)
   } finally {
@@ -92,9 +156,93 @@ async function loadSessions() {
   }
 }
 
+async function refreshAll() {
+  if (refreshing.value || !summary.value?.total) return
+  refreshing.value = true
+  error.value = ''
+  try {
+    await api('/streamers/check-all', 'POST')
+    await Promise.all([loadOverview(), loadSessions()])
+  } catch (failure) {
+    error.value = messageFrom(failure)
+  } finally {
+    refreshing.value = false
+  }
+}
+
+function jumpToday() {
+  now.value = Date.now()
+  centerGanttOnNow()
+}
+
+function centerGanttOnNow() {
+  void nextTick(() => {
+    if (!ganttBody.value) return
+    const nowOffset = Math.max(0, Math.round((new Date(now.value).getTime() - bounds.value.start.getTime()) / 60000) * bounds.value.pxPerMinute)
+    ganttBody.value.scrollLeft = Math.max(0, ganttLabelWidth + nowOffset - ganttBody.value.clientWidth / 2)
+    ganttScrollLeft.value = ganttBody.value.scrollLeft
+  })
+}
+
+function onWheel(event: WheelEvent) {
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.preventDefault()
+    const container = event.currentTarget as HTMLElement | null
+    if (container) container.scrollLeft += event.deltaY
+  }
+}
+
+function onGanttMouseDown(event: MouseEvent) {
+  if (event.button !== 0 || !ganttBody.value) return
+  ganttDragging.value = true
+  dragStartX.value = event.clientX
+  dragStartScrollLeft.value = ganttBody.value.scrollLeft
+  document.addEventListener('mousemove', onGanttMouseMove)
+  document.addEventListener('mouseup', onGanttMouseUp)
+}
+
+function onGanttMouseMove(event: MouseEvent) {
+  if (!ganttDragging.value || !ganttBody.value) return
+  ganttBody.value.scrollLeft = dragStartScrollLeft.value - (event.clientX - dragStartX.value)
+}
+
+function onGanttMouseUp() {
+  ganttDragging.value = false
+  document.removeEventListener('mousemove', onGanttMouseMove)
+  document.removeEventListener('mouseup', onGanttMouseUp)
+}
+
+function segmentStyle(segment: DaySegment): Record<string, string> {
+  const start = parseIso(segment.session.started_at)
+  if (!start) return {}
+  const segmentDay = parseIso(`${segment.date}T00:00:00`)
+  if (!segmentDay) return {}
+  const offsetMinutes = Math.round((segmentDay.getTime() - bounds.value.start.getTime()) / 60000) + segment.startMinute
+  const heightMinutes = segment.endMinute - segment.startMinute
+  return {
+    left: `${offsetMinutes * bounds.value.pxPerMinute}px`,
+    width: `${Math.max(heightMinutes * bounds.value.pxPerMinute, 12)}px`,
+    background: platformColor[segment.session.platform as Platform] || '#64748b',
+  }
+}
+
+function liveSegmentStyle(segment: DaySegment): Record<string, string> {
+  const start = parseIso(segment.session.started_at)
+  if (!start) return {}
+  const segmentDay = parseIso(`${segment.date}T00:00:00`)
+  if (!segmentDay) return {}
+  const offsetMinutes = Math.round((segmentDay.getTime() - bounds.value.start.getTime()) / 60000) + segment.startMinute
+  const widthMinutes = Math.max(0, segment.endMinute - segment.startMinute)
+  return {
+    left: `${offsetMinutes * bounds.value.pxPerMinute}px`,
+    width: `${Math.max(widthMinutes * bounds.value.pxPerMinute, 12)}px`,
+    background: platformColor[segment.session.platform as Platform] || '#64748b',
+  }
+}
+
 async function openEditor(streamer?: Streamer) {
   try {
-    channels.value = await api<Channel[]>('/channels')
+    const channels = await api<import('../types').Channel[]>('/channels')
     editing.value = streamer
     showModal.value = true
   } catch (failure) {
@@ -119,38 +267,27 @@ async function change(item: Streamer, action: 'toggle' | 'check' | 'delete') {
   }
 }
 
-async function refreshAll() {
-  if (refreshing.value || !summary.value?.total) return
-  refreshing.value = true
-  error.value = ''
-  try {
-    await api('/streamers/check-all', 'POST')
-    await Promise.all([loadOverview(), loadSessions()])
-  } catch (failure) {
-    error.value = messageFrom(failure)
-  } finally {
-    refreshing.value = false
+watch([sessionPlatform, sessionStreamer, windowKind], () => { void loadSessions() })
+watch(() => workbench.refreshAllTick, () => { void refreshAll() })
+
+function openStreamerHistoryListener(event: Event) {
+  const detail = (event as CustomEvent<{ streamerId: number }>).detail
+  if (detail?.streamerId) {
+    void router.push(`/rooms/${detail.streamerId}/history`)
   }
 }
 
-watch([sessionPlatform, sessionStreamer], () => {
-  offset.value = 0
-  void loadSessions()
-})
-
-watch(() => workbench.refreshAllTick, () => { void refreshAll() })
-
 onMounted(() => {
+  window.addEventListener('live-monitor:open-streamer-history', openStreamerHistoryListener)
   void loadOverview()
   void loadSessions()
-  timer = window.setInterval(() => {
-    void loadOverview()
-    void loadSessions()
-  }, 30_000)
-  clock = window.setInterval(() => { now.value = Date.now() }, 1_000)
+  timer = window.setInterval(() => { void loadOverview(); void loadSessions() }, 30_000)
+  clock = window.setInterval(() => { now.value = Date.now() }, 1000)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('live-monitor:open-streamer-history', openStreamerHistoryListener)
+  onGanttMouseUp()
   window.clearInterval(timer)
   window.clearInterval(clock)
 })
@@ -175,7 +312,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Summary Metrics -->
     <div class="metrics-grid" aria-label="监控统计">
       <div class="metric-card live">
         <div class="metric-top">
@@ -190,9 +326,7 @@ onUnmounted(() => {
           <span class="metric-caption">今日开播</span>
           <span class="metric-icon accent" aria-hidden="true"><VsIcon name="history" :size="15" /></span>
         </div>
-        <strong class="metric-value">
-          {{ todayLiveCount ?? '—' }}<span v-if="todayLiveCount !== undefined" class="metric-unit">次</span>
-        </strong>
+        <strong class="metric-value">{{ (sessions.filter(item => isToday(item.started_at)).length) ?? '—' }}<span class="metric-unit">次</span></strong>
         <span class="metric-foot">今日累计开播场次统计</span>
       </div>
       <div class="metric-card">
@@ -215,7 +349,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Platform Alerts -->
     <div v-for="platform in platformAlerts" :key="platform" class="banner warn" role="status">
       <span class="banner-body">
         <VsIcon name="warning" :size="14" />
@@ -263,8 +396,8 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- Live Sessions History -->
-    <section class="panel">
+    <!-- Gantt overview of opening records -->
+    <section class="panel gantt-panel">
       <div class="panel-header">
         <h2><VsIcon name="history" :size="14" />开播记录</h2>
         <div class="row-inline">
@@ -282,6 +415,14 @@ onUnmounted(() => {
               {{ item.alias || item.nickname || item.room_id }}
             </option>
           </select>
+          <div class="segmented">
+            <button type="button" :class="{ active: windowKind === '24h' }" @click="windowKind = '24h'">24 小时</button>
+            <button type="button" :class="{ active: windowKind === '3d' }" @click="windowKind = '3d'">3 天</button>
+            <button type="button" :class="{ active: windowKind === '7d' }" @click="windowKind = '7d'">7 天</button>
+          </div>
+          <button type="button" class="btn sm" @click="jumpToday">
+            <VsIcon name="monitor" :size="12" /> <span>回到现在</span>
+          </button>
           <button type="button" class="btn sm" :disabled="sessionsLoading" @click="loadSessions">
             <VsIcon name="refresh" :size="12" />
             <span>刷新</span>
@@ -289,49 +430,234 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="table-wrap">
-        <table class="vs-table">
-          <thead>
-            <tr>
-              <th>平台</th>
-              <th>主播</th>
-              <th>直播标题</th>
-              <th>开播时间</th>
-              <th>下播时间</th>
-              <th>持续时长</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="session in sessions" :key="session.id">
-              <td><PlatformBadge :platform="session.platform" short /></td>
-              <td><strong>{{ session.streamer_name || session.room_id }}</strong></td>
-              <td>{{ session.title || '—' }}</td>
-              <td class="mono">{{ showDate(session.started_at) }}</td>
-              <td class="mono">
-                <span v-if="!session.ended_at" class="tag live">直播中</span>
-                <span v-else>{{ showDate(session.ended_at) }}</span>
-              </td>
-              <td class="mono">{{ session.duration_seconds === null ? '—' : showDuration(session.duration_seconds) }}</td>
-            </tr>
-            <tr v-if="!sessions.length">
-              <td colspan="6" class="table-empty">{{ sessionsLoading ? '正在加载…' : '暂无符合条件的开播记录' }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-if="sessionsLoading" class="empty-state">
+        <VsIcon name="refresh" :size="20" />
+        <p>正在加载开播记录…</p>
       </div>
-    </section>
 
-    <div v-if="offset || sessions.length === limit" class="row-inline" style="justify-content: flex-end">
-      <button type="button" class="btn sm" :disabled="!offset || sessionsLoading" @click="offset -= limit; loadSessions()">上一页</button>
-      <button type="button" class="btn sm" :disabled="sessions.length < limit || sessionsLoading" @click="offset += limit; loadSessions()">下一页</button>
-    </div>
+      <div v-else class="gantt-wrap">
+        <div
+          ref="ganttBody"
+          class="gantt-scroll"
+          :class="{ 'is-dragging': ganttDragging }"
+          @wheel="onWheel"
+          @mousedown="onGanttMouseDown"
+          @mousemove="onGanttMouseMove"
+          @mouseup="onGanttMouseUp"
+          @mouseleave="onGanttMouseUp"
+        >
+          <div class="gantt-surface" :style="{ '--timeline-width': `${timelineWidth}px` }">
+            <div class="gantt-lane-header">
+              <div class="lane-label sticky-label">主播</div>
+              <div class="time-axis">
+                <div v-for="tick in timeTicks" :key="`${tick.offset}-${tick.time}`" class="time-tick" :style="{ left: `${tick.offset}px` }">
+                  <span>{{ tick.date }}</span>
+                  <span class="mono">{{ tick.time }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="gantt-body">
+              <div class="gantt-track" :style="{ width: `${timelineWidth}px` }">
+                <div
+                  class="now-line"
+                  :style="{ left: `${ganttLabelWidth + Math.max(0, Math.round((new Date(now).getTime() - bounds.start.getTime()) / 60000) * bounds.pxPerMinute)}px` }"
+                />
+              </div>
+              <div v-for="lane in ganttLanes" :key="lane.streamerId" class="gantt-lane">
+                <div class="lane-row">
+                  <div class="lane-label sticky-label">
+                    <PlatformBadge :platform="lane.platform" size="sm" />
+                    <span class="lane-name">{{ lane.streamerName }}</span>
+                  </div>
+                  <div class="lane-track" :style="{ width: `${timelineWidth}px` }">
+                  <div
+                    v-for="segment in lane.segments"
+                    :key="segment.session.id + '-' + segment.date"
+                    class="gantt-block"
+                    :style="segmentStyle(segment)"
+                    @click="openDetail(segment.session, $event)"
+                  >
+                    <span class="block-time">{{ formatHourMinute(parseIso(segment.session.started_at) || new Date()) }}</span>
+                    <span class="block-title">{{ segment.session.title || '—' }}</span>
+                  </div>
+                  <div
+                    v-if="lane.liveSegment && lane.liveSegment.date === formatDateOnly(new Date(now))"
+                    class="gantt-block live-block"
+                    :style="liveSegmentStyle(lane.liveSegment)"
+                    @click="openDetail(lane.liveSegment.session, $event)"
+                  >
+                    <span class="block-time">{{ formatHourMinute(parseIso(lane.liveSegment.session.started_at) || new Date()) }}</span>
+                    <span class="block-title">{{ lane.liveSegment.session.title || '—' }}</span>
+                    <span class="block-live">直播中</span>
+                  </div>
+                </div>
+                  </div>
+                <div class="lane-divider" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="ganttLanes.length === 0 && !sessionsLoading" class="table-empty">暂无符合条件的开播记录</div>
+    </section>
 
     <StreamerModal
       v-if="showModal"
       :streamer="editing"
-      :channels="channels"
+      :channels="[]"
       @close="showModal = false"
       @saved="showModal = false; loadOverview(); loadSessions()"
     />
   </section>
 </template>
+
+<style scoped>
+.gantt-panel { overflow: hidden; min-width: 0; max-width: 100%; }
+.gantt-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 520px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.gantt-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  cursor: grab;
+}
+.gantt-scroll.is-dragging { cursor: grabbing; user-select: none; }
+.gantt-surface {
+  position: relative;
+  width: max(100%, calc(var(--timeline-width) + 220px));
+  min-width: max(100%, calc(var(--timeline-width) + 220px));
+}
+.gantt-lane-header {
+  display: flex;
+  width: calc(var(--timeline-width) + 220px);
+  height: 54px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.lane-label {
+  position: sticky;
+  left: 0;
+  width: 220px;
+  min-width: 220px;
+  background: var(--surface);
+  z-index: 5;
+  border-right: 1px solid var(--border-subtle);
+  padding: 10px 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+  font-size: 13px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lane-label.sticky-label { background: var(--surface); }
+.time-axis {
+  position: relative;
+  width: var(--timeline-width);
+  min-width: var(--timeline-width);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+}
+.time-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 120px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  align-items: flex-start;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  border-right: 1px solid var(--border-subtle);
+  pointer-events: none;
+}
+.gantt-body {
+  position: relative;
+  width: calc(var(--timeline-width) + 220px);
+  min-height: 48px;
+}
+.gantt-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 220px;
+  pointer-events: none;
+  z-index: 1;
+  background-image: repeating-linear-gradient(to right, transparent 0, transparent 119px, var(--border-subtle) 120px);
+}
+.now-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--live);
+  box-shadow: 0 0 0 3px var(--live-soft);
+  z-index: 3;
+  pointer-events: none;
+}
+.gantt-lane {
+  position: relative;
+  display: flex;
+  width: calc(var(--timeline-width) + 220px);
+  height: 48px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.lane-row {
+  display: flex;
+  width: calc(var(--timeline-width) + 220px);
+  flex-shrink: 0;
+}
+.lane-track {
+  position: relative;
+  height: 100%;
+}
+.gantt-block {
+  position: absolute;
+  top: 50%;
+  min-width: 12px;
+  height: 26px;
+  transform: translateY(-50%);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  color: #fff;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.5);
+  cursor: pointer;
+  z-index: 2;
+}
+.gantt-block:hover { opacity: 0.95; }
+.gantt-block.live-block { animation: pulse 2s infinite; }
+.block-time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.9;
+}
+.block-title { font-weight: 600; overflow-wrap: anywhere; line-height: 1.4; }
+.block-live { display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; }
+.lane-divider { flex-shrink: 0; width: 1px; background: var(--border-subtle); }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+</style>

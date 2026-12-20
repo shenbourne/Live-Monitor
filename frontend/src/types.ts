@@ -99,6 +99,7 @@ export interface Delivery {
 
 export interface Session {
   id: number
+  streamer_id: number
   platform: Platform
   room_id: string
   streamer_name: string | null

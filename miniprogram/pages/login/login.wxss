@@ -1,5 +1,6 @@
 .login { padding-top: 70rpx; }
 .brand { width: 120rpx; height: 120rpx; margin-bottom: 32rpx; }
 .intro { margin: 14rpx 0 36rpx; }
-.primary { margin-top: 30rpx; }
+.login .login-paste-button { width: 100%; }
+.login .login-connect-button { width: 100%; min-height: 76rpx; margin-top: 30rpx; border-radius: 18rpx; }
 .action-row { margin-bottom: 20rpx; }

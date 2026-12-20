@@ -69,6 +69,7 @@ Page({
     finally { this.setData({ checking: false }) }
   },
   async save() {
+    if (this.data.busy) return
     const fields = ['poll_interval', 'request_timeout', 'online_confirmations', 'offline_confirmations']
     const payload = {}
     fields.forEach(field => { payload[field] = Number(this.data.settings[field]) })

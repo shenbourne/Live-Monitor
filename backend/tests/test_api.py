@@ -277,6 +277,63 @@ async def test_streamers_return_latest_closed_session(app, client):
     assert response.json()["last_ended_at"] == latest_end
 
 
+async def test_sessions_support_range_overlap_aliases_and_legacy_pagination(app, client):
+    streamers = []
+    for platform, room_id in (("huya", "range-a"), ("douyu", "100")):
+        streamers.append(
+            (await client.post("/api/v1/streamers", json={"platform": platform, "room_id": room_id})).json()
+        )
+    async with app.state.db.transaction() as connection:
+        await connection.executemany(
+            """INSERT INTO live_sessions
+               (streamer_id, platform, room_id, streamer_name, started_at, ended_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            [
+                (streamers[0]["id"], "huya", "range-a", "A", "2026-12-20T00:30:00+00:00", "2026-12-20T01:30:00+00:00"),
+                (streamers[0]["id"], "huya", "range-a", "A", "2026-12-19T23:30:00+00:00", "2026-12-20T00:15:00+00:00"),
+                (streamers[0]["id"], "huya", "range-a", "A", "2026-12-19T23:00:00+00:00", None),
+                (streamers[0]["id"], "huya", "range-a", "A", "2026-12-19T18:00:00+00:00", "2026-12-19T19:00:00+00:00"),
+                (streamers[1]["id"], "douyu", "100", "B", "2026-12-20T00:45:00+00:00", "2026-12-20T01:15:00+00:00"),
+            ],
+        )
+
+    params = {"start_at": "2026-12-20T00:00:00+00:00", "end_at": "2026-12-20T01:00:00+00:00"}
+    response = await client.get("/api/v1/sessions", params=params)
+    assert response.status_code == 200
+    assert {row["room_id"] for row in response.json()} == {"range-a", "100"}
+    assert len(response.json()) == 4
+
+    aliases = await client.get(
+        "/api/v1/sessions",
+        params={"from": "2026-12-20T00:00:00+00:00", "to": "2026-12-20T01:00:00+00:00", "platform": "huya",
+                "streamer_id": streamers[0]["id"], "limit": 2000},
+    )
+    assert aliases.status_code == 200
+    assert len(aliases.json()) == 3
+
+    with_timezone = await client.get(
+        "/api/v1/sessions",
+        params={"start_at": "2026-12-20T08:00:00+08:00", "end_at": "2026-12-20T09:00:00+08:00"},
+    )
+    assert len(with_timezone.json()) == 4
+    assert (await client.get("/api/v1/sessions", params={"limit": 501})).status_code == 422
+    legacy = await client.get("/api/v1/sessions")
+    assert legacy.status_code == 200 and len(legacy.json()) == 5
+
+
+async def test_single_streamer_detail_supports_proxy_images(app, client):
+    streamer = (await client.post("/api/v1/streamers", json={"platform": "huya", "room_id": "detail"})).json()
+    await app.state.db.execute(
+        "UPDATE streamers SET cover_url=?, avatar_url=? WHERE id=?",
+        ("https://pic.msstatic.com/cover.jpg", "https://untrusted.example/img", streamer["id"]),
+    )
+    response = await client.get(f"/api/v1/streamers/{streamer['id']}?proxy_images=1")
+    assert response.status_code == 200
+    assert response.json()["cover_proxy_url"].startswith("/api/v1/proxy/image?")
+    assert response.json()["avatar_proxy_url"] is None
+    assert (await client.get("/api/v1/streamers/99999")).status_code == 404
+
+
 async def test_summary_uses_latest_scheduler_or_streamer_check_in_absolute_time(app, client):
     endpoint = "/api/v1/status/summary"
     assert (await client.get(endpoint)).json()["last_poll_at"] is None

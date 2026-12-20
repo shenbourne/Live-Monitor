@@ -165,6 +165,8 @@ body,
 #app {
   min-height: 100%;
   margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 body {
@@ -425,10 +427,13 @@ textarea {
 /* Main Content */
 .app-main {
   flex: 1;
+  min-width: 0;
 }
 
 .app-container {
   max-width: 1140px;
+  width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: 24px 24px 64px;
 }

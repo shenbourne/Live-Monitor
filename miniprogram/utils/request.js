@@ -69,8 +69,14 @@ function request(path, options) {
   }))
 }
 
-function imageUrl(path) {
-  return path && path.indexOf('/api/v1/proxy/image?') === 0 ? normalize(readConnection().baseUrl) + path : ''
+function imageUrl(path, baseUrl) {
+  const value = String(path || '').trim()
+  if (!value) return ''
+  if (value.indexOf('/api/v1/proxy/image?') === 0) {
+    const root = normalize(baseUrl || readConnection().baseUrl)
+    return root ? root + value : ''
+  }
+  return /^https:\/\/[^/?#]+(?::\d{1,5})?\/api\/v1\/proxy\/image\?[^#]*$/i.test(value) ? value : ''
 }
 
 module.exports = { request, readConnection, saveConnection, normalize, imageUrl, loginPage }
