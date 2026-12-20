@@ -1,8 +1,8 @@
 appname=live-monitor
-version=1.2.2
+version=1.2.3
 display_name=直播监控
 desc=监控哔哩哔哩、虎牙、斗鱼和抖音直播状态，支持开播推送与历史查询。
-changelog=修复网页直播间开播状态列的垂直对齐，支持浏览器扩展跨源 JSON 登录与 Cookie 同步，扩展和微信小程序可一键导入及导出连接配置。
+changelog=修复 FnDepot 升级时因旧版安装向导变量残留而继续运行旧镜像的问题，直接锁定已验证的 1.2.2 多架构镜像，并保留 fnos-live-monitor-data 持久化数据。
 platform=all
 source=thirdparty
 maintainer=shenbourne

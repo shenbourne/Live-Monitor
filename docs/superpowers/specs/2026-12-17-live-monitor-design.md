@@ -2,7 +2,7 @@
 
 - **日期**：2026-12-17
 - **目标仓库**：`D:\Users\Projects\live-monitor`（默认拟定，可在审批时修改）
-- **默认镜像地址**：`ghcr.io/shenbourne/live-monitor:latest`（可通过环境变量与 fnOS 安装向导覆盖）
+- **默认镜像地址**：根目录 Compose 使用 `ghcr.io/shenbourne/live-monitor:latest`，fnOS 安装包固定使用已验证的 `shenbourne/live-monitor:1.2.2` 多架构镜像摘要
 - **交付形态**：独立 Docker 服务（单容器全栈）+ 飞牛 fnOS 应用包工程（`.fpk`）+ GitHub Actions 自动构建推送 GHCR
 
 ---
@@ -19,7 +19,7 @@
 2. **可靠的状态判定与防抖**：区分“确认下播”与“网络/风控/解析失败”，避免接口偶发波动或容器重启导致误报轰炸。
 3. **直观的 Web 看板与管理**：单容器同端口提供完整 Web UI，支持粘贴链接/房号添加主播、在线置顶展示、手动刷新、渠道管理与测试发送、开播历史查询、平台 Cookie 与轮询配置。
 4. **多渠道推送**：内置**企业微信 / 飞书 / 钉钉机器人、Telegram Bot、通用自定义 Webhook、邮件 (SMTP)** 四大类通知能力，带投递日志与失败重试。
-5. **标准 Docker + fnOS 交付**：单容器多架构镜像（`linux/amd64`, `linux/arm64`），提供 GitHub Actions 自动构建推送 GHCR，以及镜像地址可在安装向导中配置的飞牛 fnOS `.fpk` 打包工程。
+5. **标准 Docker + fnOS 交付**：单容器多架构镜像（`linux/amd64`, `linux/arm64`），提供 GitHub Actions 自动构建推送 GHCR，以及固定已验证镜像摘要的飞牛 fnOS `.fpk` 打包工程。
 
 ### 非目标（Non-Goals）
 - **不做自动录播 / 拉流转码 / 弹幕抓取**（保持轻量、低 CPU 与零大磁盘占用）。
@@ -204,7 +204,7 @@ D:\Users\Projects\live-monitor\
 │       │   ├── privilege
 │       │   └── resource
 │       ├── wizard/
-│       │   └── install          # 安装向导：配置自定义 Docker 镜像地址与可选访问密码（端口由 manifest 统一托管）
+│       │   └── install          # 安装向导：配置可选访问密码（镜像固定，端口由 manifest 统一托管）
 │       ├── app/
 │       │   └── docker/
 │       │       └── docker-compose.yaml
@@ -233,15 +233,13 @@ D:\Users\Projects\live-monitor\
 - **GitHub Actions（`docker-publish.yml`）**：
   - 触发条件：打 `v*` 标签、推送到 `main`（仅发 `edge`/`latest` 可控）或手动 `workflow_dispatch`。
   - 使用 `docker/build-push-action` 构建 `linux/amd64,linux/arm64` 双架构镜像并推送至 `ghcr.io/${{ github.repository_owner }}/live-monitor`。
-  - 根目录 `docker-compose.yml` 与 `packaging/fnos/` 默认统一使用 `ghcr.io/shenbourne/live-monitor:latest`（通过环境变量 / 安装向导字段随时替换，零硬编码锁死）。
+  - 根目录 `docker-compose.yml` 使用 `ghcr.io/shenbourne/live-monitor:latest`，`packaging/fnos/` 固定使用已验证的 `shenbourne/live-monitor:1.2.2` 多架构镜像摘要，避免升级时继续运行旧镜像。
 
 ### 4.3 飞牛 fnOS `.fpk` 应用包设计
 
-- **`manifest`**：`appname=live-monitor`、`platform=all`、`source=thirdparty`、`service_port=8080`、`checkport=true`、`ctl_stop=true`（端口检测与桌面入口端口映射统一由 fnOS 的 `manifest` 与 `${TRIM_SERVICE_PORT}` 托管，不在向导中重复定义端口字段以免冲突）。
-- **`wizard/install`**：安装向导提供两项核心可配置参数：
-  1. **Docker 镜像地址**（默认 `ghcr.io/shenbourne/live-monitor:latest`，允许安装时改为国内镜像加速地址或私有仓库镜像）；
-  2. **可选访问密码**（留空则局域网免登录；填写后注入容器 `APP_ACCESS_PASSWORD` 环境变量）。
-- **`app/docker/docker-compose.yaml`**：使用 `${TRIM_SERVICE_PORT}` 映射端口、`${TRIM_PKGVAR}/data:/data` 挂载持久化卷，镜像引用向导变量（带默认值回退），`restart: unless-stopped`。
+- **`manifest`**：`appname=live-monitor`、`platform=all`、`source=thirdparty`、`service_port=8089`、`checkport=true`、`ctl_stop=true`（端口检测与桌面入口端口映射统一由 fnOS 的 `manifest` 与 `${TRIM_SERVICE_PORT:-8089}` 托管，不在向导中重复定义端口字段以免冲突）。
+- **`wizard/install`**：安装向导仅提供可选访问密码，留空则局域网免登录，填写后注入容器 `APP_ACCESS_PASSWORD` 环境变量。镜像由 Compose 固定为已验证的 `1.2.2` 多架构摘要。
+- **`app/docker/docker-compose.yaml`**：使用 `${TRIM_SERVICE_PORT:-8089}` 映射端口，使用名为 `fnos-live-monitor-data` 的 Docker 持久化卷挂载 `/data`，固定已验证的 `1.2.2` 多架构镜像摘要，`restart: unless-stopped`。
 - **桌面入口与图标**：提供风格统一的 64×64 与 256×256 PNG 图标，安装后可从 fnOS 桌面直接打开 Web 看板。
 
 ---
@@ -267,15 +265,15 @@ D:\Users\Projects\live-monitor\
 - 核心能力：Web 看板 + 开播推送通知
 - 仓库位置：`D:\Users\Projects` 下新建独立仓库
 - 技术栈：方案 A — Python（FastAPI）+ Vue 3 单容器
-- fnOS 镜像策略：镜像地址可配置 + GitHub Actions 自动构建推送 GHCR
+- fnOS 镜像策略：固定已验证的多架构镜像摘要，GitHub Actions 仅负责应用镜像的既有发布流程
 - 通知渠道：企业微信 / 飞书 / 钉钉机器人、Telegram Bot、通用自定义 Webhook、邮件 (SMTP)
 
 ### 设计中为你拟定的默认建议（审批时可直接确认或提出修改）
-1. **目录与镜像名**：拟定项目路径为 `D:\Users\Projects\live-monitor`，默认 GHCR 镜像为 `ghcr.io/shenbourne/live-monitor:latest`（支持通过环境变量和 fnOS 安装向导覆盖）。
+1. **目录与镜像名**：拟定项目路径为 `D:\Users\Projects\live-monitor`，默认 GHCR 镜像为 `ghcr.io/shenbourne/live-monitor:latest`，fnOS 安装包固定使用已验证的 `shenbourne/live-monitor:1.2.2` 多架构镜像摘要。
 2. **访问鉴权与只读 Token**：默认局域网免登录开箱即用；环境变量 `APP_ACCESS_PASSWORD` 优先于 Web UI 设置；开启密码保护后支持生成独立只读 API Token 供外部调用 `/api/v1/status/summary`，`/healthz` 始终免鉴权。
 3. **轮询、重启衔接与防抖**：B站/虎牙/斗鱼默认 60 秒、抖音默认 120 秒；开播 1 次确认即发、下播连续 2 次确认才发；`live_status` 持久化在 SQLite，重启后仍在播绝不重复推送，停机期间新开播默认首轮静默同步。
 4. **告警去重分层**：平台风控/Cookie 失效按平台去重发 1 次 `monitor_alert`，单主播连续失败 5 次按主播去重发 1 次 `monitor_alert`，均在恢复后重置。
-5. **fnOS 安装向导字段**：端口统一交由 `manifest` 的 `service_port=8080` 与 `${TRIM_SERVICE_PORT}` 托管，向导仅暴露「Docker 镜像地址」和「可选访问密码」。
+5. **fnOS 安装向导字段**：端口统一交由 `manifest` 的 `service_port=8089` 与 `${TRIM_SERVICE_PORT:-8089}` 托管，向导仅暴露「可选访问密码」，镜像固定为已验证的 `1.2.2` 多架构摘要。
 6. **凭据保护**：Cookie / 密码 / Token 在 SQLite 中加密存储，API 仅掩码回显。
 
 ### 留给实现者（Codex）自主决断的部分

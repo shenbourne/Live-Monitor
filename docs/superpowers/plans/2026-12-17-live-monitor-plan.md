@@ -13,14 +13,14 @@
 ## Global Constraints
 
 - Target standalone repository path: `D:\Users\Projects\live-monitor` (initialize local git repo if absent; do NOT push to any remote).
-- Default GHCR image reference: `ghcr.io/shenbourne/live-monitor:latest` (always overridable via env var / fnOS install wizard).
+- Default GHCR image reference: `ghcr.io/shenbourne/live-monitor:latest`; the fnOS package pins the verified `shenbourne/live-monitor:1.2.2` multi-architecture digest and does not expose an image override in the install wizard.
 - Container listens on port `8080`, mounts `/data`, runs as non-root user, and exposes unauthenticated `GET /healthz`.
 - Supported platforms (exact slugs): `bilibili`, `huya`, `douyu`, `douyin`.
 - Supported notification channel types (exact slugs): `wecom`, `feishu`, `dingtalk`, `telegram`, `webhook`, `smtp`.
 - Default poll intervals: `bilibili`/`huya`/`douyu` = `60`s, `douyin` = `120`s; per-platform concurrency = `2`.
 - Default debounce: online confirmation = `1` hit, offline confirmation = `2` consecutive hits; `notify_on_initial_live = False`, `startup_silent_first_poll = True`.
 - Secrets (platform Cookie, SMTP password, Bot Token, Webhook secrets, API token hash) must never be returned in plaintext by any API or written to logs.
-- fnOS `packaging/fnos/manifest` owns `service_port=8080` and `checkport=true`; `wizard/install` exposes only Docker image URL and optional access password (no duplicate port field).
+- fnOS `packaging/fnos/manifest` owns the service port and `checkport=true`; `wizard/install` exposes only the optional access password.
 - Icons `ICON.PNG` (64×64) and `ICON_256.PNG` (256×256) must be valid PNGs at exact pixel dimensions.
 
 ## Review Focus
@@ -264,9 +264,9 @@
   - `.github/workflows/docker-publish.yml`: builds `linux/amd64,linux/arm64` and pushes to `ghcr.io/${{ github.repository_owner }}/live-monitor`.
 - [ ] **Step 2: Create `packaging/fnos/` and build scripts + `README.md`**
   - Generate crisp, clean vector-style icons saved as exact `64x64` (`ICON.PNG`) and `256x256` (`ICON_256.PNG`).
-  - `manifest`: `appname=live-monitor`, `version=1.0.0`, `platform=all`, `source=thirdparty`, `service_port=8080`, `checkport=true`, `ctl_stop=true`.
-  - `wizard/install`: 2 inputs only — Docker image URL (`ghcr.io/shenbourne/live-monitor:latest` default) and optional access password (`APP_ACCESS_PASSWORD`).
-  - `app/docker/docker-compose.yaml`: binds `${TRIM_SERVICE_PORT}:8080`, `${TRIM_PKGVAR}/data:/data`, uses wizard image variable with GHCR default and optional `APP_ACCESS_PASSWORD`.
+  - `manifest`: `appname=live-monitor`, `version=1.2.3`, `platform=all`, `source=thirdparty`, `service_port=8089`, `checkport=true`, `ctl_stop=true`.
+  - `wizard/install`: 1 input only — optional access password (`APP_ACCESS_PASSWORD`).
+  - `app/docker/docker-compose.yaml`: binds `${TRIM_SERVICE_PORT:-8089}:8080`, uses the verified pinned `shenbourne/live-monitor:1.2.2` multi-architecture digest, persists `/data` in the `fnos-live-monitor-data` named volume, and accepts optional `APP_ACCESS_PASSWORD`.
   - `cmd/main`: POSIX `#!/bin/sh` lifecycle script (`start`/`stop`/`status`).
   - `README.md`: covers standalone Docker Compose, GHCR pull/build, fnOS `.fpk` packaging & installation, and obtaining/refreshing Douyin Cookie.
 - [ ] **Step 3: Full Verification Suite**
