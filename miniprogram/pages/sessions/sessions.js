@@ -1,19 +1,20 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
+const roomView = require('../../utils/room-view')
 const schedule = require('../../utils/schedule')
 
 const rangeOptions = [
-  { key: '1d', name: '1天/屏' },
-  { key: '3d', name: '3天/屏' },
-  { key: '7d', name: '7天/屏' }
+  { key: '1d', name: '1天' },
+  { key: '3d', name: '3天' },
+  { key: '7d', name: '7天' }
 ]
 
 Page({
   data: {
-    platforms: [], platformOptions: [{ key: '', name: '全部平台' }], streamerOptions: [{ id: '', name: '全部主播' }],
+    platforms: [], platformOptions: [{ key: '', name: '全部平台' }], groupOptions: [{ key: '', name: '全部分组' }], streamerOptions: [{ id: '', name: '全部主播' }],
     sessions: [], lanes: [], ticks: [], rangeStartMs: 0, rangeEndMs: 0, viewportWidth: 1, timelineWidth: 1, gridStep: 1,
-    currentPosition: 0, currentScrollLeft: 0, range: '7d', rangeOptions, platform: '', streamerId: '',
-    total: 0, live: 0, alerts: 0, error: '', selected: null, expanding: false, pendingScrollLeft: 0
+    currentPosition: 0, currentScrollLeft: 0, range: '7d', rangeOptions, platform: '', group: '', streamerId: '',
+    total: 0, live: 0, alerts: 0, liveStreamers: [], error: '', selected: null, expanding: false, pendingScrollLeft: 0
   },
 
   onShow() { this.refresh() },
@@ -35,6 +36,7 @@ Page({
   },
 
   refresh() {
+    this.streamerCache = null
     return new Promise(resolve => this.measureViewport(viewportWidth => {
       const initial = schedule.initialTimelineRange(this.data.range, new Date())
       this.currentScrollLeft = 0
@@ -50,32 +52,51 @@ Page({
     const queryStartMs = requestStartMs == null ? metrics.startMs : requestStartMs
     const queryEndMs = requestEndMs == null ? metrics.endMs : requestEndMs
     const query = [
-      `start_at=${encodeURIComponent(new Date(queryStartMs).toISOString())}`,
-      `end_at=${encodeURIComponent(new Date(queryEndMs).toISOString())}`,
+      `start_at=${encodeURIComponent(schedule.formatApiDateTime(new Date(queryStartMs)))}`,
+      `end_at=${encodeURIComponent(schedule.formatApiDateTime(new Date(queryEndMs)))}`,
       'limit=2000'
     ]
     if (this.data.platform) query.push(`platform=${encodeURIComponent(this.data.platform)}`)
     if (this.data.streamerId) query.push(`streamer_id=${encodeURIComponent(this.data.streamerId)}`)
     try {
-      const [summary, rows] = await Promise.all([
+      const streamersRequest = this.streamerCache ? Promise.resolve(this.streamerCache) : api.request('/api/v1/streamers?proxy_images=1')
+      const [summary, rows, streamers] = await Promise.all([
         api.request('/api/v1/status/summary'),
-        api.request('/api/v1/sessions?' + query.join('&'))
+        api.request('/api/v1/sessions?' + query.join('&')),
+        streamersRequest
       ])
+      this.streamerCache = streamers
       const labels = { healthy: '正常', degraded: '异常', auth_required: '需要认证', rate_limited: '检测限流' }
       const platforms = Object.keys(format.platforms).map(key => {
         const item = summary.platforms[key] || {}
         return { key, name: format.platforms[key].name, color: format.platforms[key].color, total: item.total || 0, live: item.live || 0, health: labels[item.health_status] || '未知', lastError: item.last_error || '', backoff: item.backoff_until ? format.full(item.backoff_until) : '' }
       })
+      const streamerGroups = {}
+      for (const streamer of streamers) {
+        if (streamer.group_name) streamerGroups[String(streamer.id)] = streamer.group_name
+      }
+      const groupNames = [...new Set(streamers.map(item => item.group_name).filter(Boolean))].sort()
+      const groupOptions = [{ key: '', name: '全部分组' }, ...groupNames.map(name => ({ key: name, name }))]
+      const group = groupOptions.some(item => item.key === this.data.group) ? this.data.group : ''
+      const streamerOptions = [{ id: '', name: '全部主播' }, ...streamers
+        .filter(item => (!this.data.platform || item.platform === this.data.platform) && (!group || item.group_name === group))
+        .map(item => ({ id: item.id, name: item.alias || item.nickname || item.room_id }))]
+      const streamerId = this.data.streamerId && streamerOptions.some(item => String(item.id) === String(this.data.streamerId)) ? this.data.streamerId : ''
       const merged = reset ? schedule.mergeSessions([], rows) : schedule.mergeSessions(this.data.sessions, rows)
-      const filtered = merged.filter(item => (!this.data.platform || item.platform === this.data.platform) && (!this.data.streamerId || String(item.streamer_id) === String(this.data.streamerId)))
-      const streamers = [{ id: '', name: '全部主播' }, ...schedule.mapLanes(merged).map(item => ({ id: item.streamer_id, name: item.name }))]
+      const filtered = merged.filter(item =>
+        (!this.data.platform || item.platform === this.data.platform)
+        && (!group || streamerGroups[String(item.streamer_id)] === group)
+        && (!streamerId || String(item.streamer_id) === String(streamerId)))
       const lanes = schedule.mapLanes(filtered).map(lane => ({ ...lane, sessions: lane.sessions.map(item => this.decorate(item, metrics)) }))
+      const liveStreamers = streamers
+        .filter(item => item.live_status === 'live')
+        .map(item => format.roomCard(item, (summary.platforms || {})[item.platform], api.imageUrl))
       this.setData({
-        platforms, sessions: merged, lanes, streamerOptions: streamers,
+        platforms, sessions: merged, lanes, groupOptions, group, streamerOptions, streamerId,
         platformOptions: [{ key: '', name: '全部平台' }, ...platforms],
         ticks: schedule.buildDensityTicks(this.data.range, metrics.startMs, metrics.endMs, this.data.viewportWidth),
         timelineWidth: metrics.timelineWidth, gridStep: metrics.gridStep, currentPosition: this.currentTimePosition(metrics),
-        total: summary.total || 0, live: summary.live || 0, alerts: summary.alerts || 0, error: ''
+        total: summary.total || 0, live: summary.live || 0, alerts: summary.alerts || 0, liveStreamers, error: ''
       }, () => { if (centerNow) this.scrollToNow() })
     } catch (error) {
       this.setData({ error: error.message })
@@ -111,7 +132,11 @@ Page({
   },
 
   choosePlatform(event) {
-    this.setData({ platform: this.data.platformOptions[event.detail.value].key }, () => this.loadRange({ reset: true }))
+    this.setData({ platform: this.data.platformOptions[event.detail.value].key, group: '', streamerId: '' }, () => this.loadRange({ reset: true }))
+  },
+
+  chooseGroup(event) {
+    this.setData({ group: this.data.groupOptions[event.detail.value].key, streamerId: '' }, () => this.loadRange({ reset: true }))
   },
 
   chooseStreamer(event) {
@@ -173,6 +198,15 @@ Page({
   },
 
   scrollToNow() { this.scrollToTime(Date.now()) },
+  openLive(event) {
+    wx.navigateTo({ url: '/pages/room-history/room-history?id=' + event.currentTarget.dataset.id })
+  },
+  imageError(event) {
+    const id = event.currentTarget.dataset.id
+    const kind = event.currentTarget.dataset.kind
+    const liveStreamers = this.data.liveStreamers.map(item => item.id === id ? roomView.nextImageState(item, kind) : item)
+    this.setData({ liveStreamers })
+  },
   openDetail(event) {
     const selected = this.data.sessions.find(item => String(item.id) === String(event.currentTarget.dataset.id))
     if (selected) this.setData({ selected })

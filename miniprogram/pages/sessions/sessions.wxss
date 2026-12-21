@@ -1,4 +1,16 @@
 .totals { margin-top: 26rpx; text-align: center; }
+.live-section { margin-top: 26rpx; }
+.live-heading { display: flex; align-items: center; gap: 10rpx; }
+.live-dot { width: 14rpx; height: 14rpx; border-radius: 50%; background: #18bc88; }
+.live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; }
+.live-card { overflow: hidden; margin: 0; padding: 0; border: 1rpx solid #9edcc1; border-radius: 18rpx; background: #fff; }
+.live-cover { position: relative; display: flex; align-items: center; justify-content: center; height: 170rpx; overflow: hidden; color: #fff; font-size: 54rpx; font-weight: 800; }
+.live-cover image { width: 100%; height: 100%; }
+.live-pill { position: absolute; right: 10rpx; bottom: 10rpx; left: 10rpx; overflow: hidden; padding: 5rpx 8rpx; border-radius: 999rpx; background: rgba(8, 105, 79, .88); color: #fff; font-size: 18rpx; text-overflow: ellipsis; white-space: nowrap; }
+.live-body { padding: 12rpx; }
+.live-name { display: flex; align-items: center; gap: 7rpx; overflow: hidden; color: #18332a; font-size: 24rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.live-name .platform-badge { flex: none; padding: 4rpx 8rpx; font-size: 17rpx; }
+.live-title { overflow: hidden; margin-top: 8rpx; color: #65766d; font-size: 21rpx; text-overflow: ellipsis; white-space: nowrap; }
 .totals > view { flex: 1; }
 .number { font-size: 44rpx; font-weight: 700; color: #13866a; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; }

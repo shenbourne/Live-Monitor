@@ -28,7 +28,9 @@ import {
   scrollLeftForTime,
   timeAtScrollLeft,
 } from '../utils/schedule'
+import { formatApiDateTime } from '../utils/history'
 import PlatformBadge from '../components/PlatformBadge.vue'
+import StreamerCard from '../components/StreamerCard.vue'
 import StreamerModal from '../components/StreamerModal.vue'
 import VsIcon from '../components/VsIcon.vue'
 
@@ -44,6 +46,7 @@ const refreshing = ref(false)
 const pending = ref<number>()
 const now = ref(Date.now())
 const sessionPlatform = ref<Platform | ''>('')
+const sessionGroup = ref('')
 const sessionStreamer = ref<number | ''>('')
 const showModal = ref(false)
 const editing = ref<Streamer>()
@@ -63,7 +66,14 @@ let resizeObserver: ResizeObserver | undefined
 let resizeFallback: (() => void) | undefined
 let suppressBoundaryCheck = false
 
-const liveStreamers = computed(() => streamers.value.filter(item => item.live_status === 'live'))
+const liveStreamers = computed(() => {
+  const listed = streamers.value.filter(item => item.live_status === 'live')
+  const reported = summary.value?.live_streamers || []
+  if (!reported.length) return listed
+  const byId = new Map(listed.map(item => [item.id, item]))
+  for (const item of reported) byId.set(item.id, { ...byId.get(item.id), ...item })
+  return [...byId.values()]
+})
 const platformAlerts = computed(() =>
   summary.value
     ? (Object.keys(platforms) as Platform[]).filter(item => summary.value?.platforms[item]?.health_status !== 'healthy')
@@ -82,8 +92,20 @@ const timeTicks = computed(() => buildDensityTicks(bounds.value, density.value).
   time: tick.time,
 })))
 
+const groups = computed(() =>
+  [...new Set(streamers.value.flatMap(item => item.group_name ? [item.group_name] : []))].sort(),
+)
+
+const filteredStreamers = computed(() =>
+  streamers.value.filter(item =>
+    (!sessionPlatform.value || item.platform === sessionPlatform.value)
+    && (!sessionGroup.value || item.group_name === sessionGroup.value)
+    && (!sessionStreamer.value || Number(item.id) === Number(sessionStreamer.value)),
+  ),
+)
+
 const ganttLanes = computed(() => {
-  return streamers.value.map(item => ({
+  return filteredStreamers.value.map(item => ({
     streamerId: item.id,
     streamerName: item.alias || item.nickname || item.room_id,
     platform: item.platform,
@@ -121,7 +143,7 @@ const openDetail = (session: Session, event: MouseEvent) => {
 async function loadOverview() {
   try {
     const [rows, stats] = await Promise.all([
-      api<Streamer[]>('/streamers'),
+      api<Streamer[]>('/streamers?proxy_images=1'),
       api<Summary>('/status/summary'),
     ])
     streamers.value = rows
@@ -143,14 +165,15 @@ async function loadSessions(
   blocking = true,
 ) {
   const current = ++requestId
-  if (blocking) sessionsLoading.value = true
+  const showLoading = blocking && !ganttBody.value
+  if (showLoading) sessionsLoading.value = true
   const params = new URLSearchParams()
   params.set('limit', '2000')
   params.set('offset', '0')
   if (sessionPlatform.value) params.set('platform', sessionPlatform.value)
   if (sessionStreamer.value) params.set('streamer_id', String(sessionStreamer.value))
-  params.set('start_at', new Date(requestStartMs).toISOString())
-  params.set('end_at', new Date(requestEndMs).toISOString())
+  params.set('start_at', formatApiDateTime(new Date(requestStartMs)))
+  params.set('end_at', formatApiDateTime(new Date(requestEndMs)))
   try {
     const response = await api<Session[]>(`/sessions?${params}`)
     if (current === requestId) {
@@ -159,7 +182,7 @@ async function loadSessions(
   } catch (failure) {
     if (current === requestId) error.value = messageFrom(failure)
   } finally {
-    if (blocking && current === requestId) sessionsLoading.value = false
+    if (showLoading && current === requestId) sessionsLoading.value = false
   }
 }
 
@@ -331,7 +354,9 @@ async function change(item: Streamer, action: 'toggle' | 'check' | 'delete') {
   }
 }
 
-watch([sessionPlatform, sessionStreamer], () => { void loadSessions() })
+watch([sessionPlatform, sessionGroup, sessionStreamer], () => {
+  void loadSessions(undefined, undefined, false)
+})
 watch(() => workbench.refreshAllTick, () => { void refreshAll() })
 
 function openStreamerHistoryListener(event: Event) {
@@ -465,7 +490,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Live Now Section -->
-    <section class="stack sm">
+    <section v-if="loading || liveStreamers.length" class="stack sm">
       <div class="row-between">
         <div class="section-head">
           <span class="plat-dot live" />
@@ -475,7 +500,7 @@ onUnmounted(() => {
       </div>
 
       <div v-if="loading" class="empty-state">正在加载直播状态…</div>
-      <div v-else-if="liveStreamers.length" class="stream-grid">
+      <div v-else class="stream-grid">
         <StreamerCard
           v-for="item in liveStreamers"
           :key="item.id"
@@ -489,10 +514,6 @@ onUnmounted(() => {
           @remove="change(item, 'delete')"
         />
       </div>
-      <div v-else class="panel panel-body row-between">
-        <span class="hint">当前没有正在直播的主播，开播后会自动置顶展示并触发推送。</span>
-        <RouterLink to="/rooms" class="btn sm">查看直播间列表</RouterLink>
-      </div>
     </section>
 
     <!-- Gantt overview of opening records -->
@@ -500,14 +521,18 @@ onUnmounted(() => {
       <div class="panel-header">
         <h2><VsIcon name="history" :size="14" />开播记录</h2>
         <div class="row-inline">
-          <select v-model="sessionPlatform" aria-label="筛选平台" @change="sessionStreamer = ''">
+          <select v-model="sessionPlatform" aria-label="筛选平台" @change="sessionStreamer = ''; sessionGroup = ''">
             <option value="">全部平台</option>
             <option v-for="(label, key) in platforms" :key="key" :value="key">{{ label }}</option>
+          </select>
+          <select v-model="sessionGroup" aria-label="筛选分组" @change="sessionStreamer = ''">
+            <option value="">全部分组</option>
+            <option v-for="group in groups" :key="group" :value="group">{{ group }}</option>
           </select>
           <select v-model="sessionStreamer" aria-label="筛选主播">
             <option value="">全部主播</option>
             <option
-              v-for="item in streamers.filter(row => !sessionPlatform || row.platform === sessionPlatform)"
+              v-for="item in filteredStreamers"
               :key="item.id"
               :value="item.id"
             >
@@ -515,9 +540,9 @@ onUnmounted(() => {
             </option>
           </select>
           <div class="segmented" aria-label="时间轴密度">
-            <button type="button" :class="{ active: density === '1d' }" @click="setDensity('1d')">密度 1 天/屏</button>
-            <button type="button" :class="{ active: density === '3d' }" @click="setDensity('3d')">密度 3 天/屏</button>
-            <button type="button" :class="{ active: density === '7d' }" @click="setDensity('7d')">密度 7 天/屏</button>
+            <button type="button" :class="{ active: density === '1d' }" @click="setDensity('1d')">1天</button>
+            <button type="button" :class="{ active: density === '3d' }" @click="setDensity('3d')">3天</button>
+            <button type="button" :class="{ active: density === '7d' }" @click="setDensity('7d')">7天</button>
           </div>
           <button type="button" class="btn sm" @click="jumpToday">
             <VsIcon name="monitor" :size="12" /> <span>回到现在</span>

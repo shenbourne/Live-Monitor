@@ -12,6 +12,10 @@ test('time windows and gantt coordinates are bounded', () => {
   assert.equal(schedule.currentTimePosition(window, now), 100)
 })
 
+test('API date-time formatting keeps an explicit timezone offset', () => {
+  assert.match(schedule.formatApiDateTime(new Date('2026-12-21T04:05:06.007Z')), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$/)
+})
+
 test('open sessions extend to now and lanes group by streamer', () => {
   const window = schedule.getTimeWindow('3d', new Date('2026-12-20T12:00:00Z'))
   const position = schedule.calculateGanttPosition({ started_at: '2026-12-20T00:00:00Z' }, window)

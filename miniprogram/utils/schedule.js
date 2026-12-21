@@ -12,6 +12,24 @@ function dateKey(value) {
   return `${year}-${month}-${day}`
 }
 
+function formatApiDateTime(value) {
+  const date = asDate(value)
+  if (!date) return ''
+  const offsetMinutes = -date.getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const absoluteOffset = Math.abs(offsetMinutes)
+  const offsetHours = String(Math.floor(absoluteOffset / 60)).padStart(2, '0')
+  const offsetRemainder = String(absoluteOffset % 60).padStart(2, '0')
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const seconds = String(date.getSeconds()).padStart(2, '0')
+  const milliseconds = String(date.getMilliseconds()).padStart(3, '0')
+  return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}.${milliseconds}${sign}${offsetHours}:${offsetRemainder}`
+}
+
 function startOfDay(value) {
   const date = asDate(value)
   if (!date) return null
@@ -38,7 +56,7 @@ function getTimeWindow(range = '24h', now = new Date()) {
   const end = asDate(now, Date.now())
   const hours = range === '3d' ? 72 : range === '7d' ? 168 : 24
   const start = new Date(end.getTime() - hours * 60 * 60 * 1000)
-  return { range, start, end, startAt: start.toISOString(), endAt: end.toISOString(), hours }
+  return { range, start, end, startAt: formatApiDateTime(start), endAt: formatApiDateTime(end), hours }
 }
 
 const DAY_MS = 86400000
@@ -213,21 +231,21 @@ function splitSessionByDays(session, options = {}) {
 
 const splitAcrossDays = splitSessionByDays
 
-function buildDays(start, count, sessions = []) {
+function buildDays(start, count, sessions = [], options = {}) {
   const first = startOfDay(start)
   const result = []
   for (let index = 0; index < count; index += 1) {
     const day = new Date(first.getTime())
     day.setDate(first.getDate() + index)
     const key = dateKey(day)
-    const items = sessions.filter(session => splitSessionByDays(session).some(piece => piece.dayKey === key))
+    const items = sessions.filter(session => splitSessionByDays(session, options).some(piece => piece.dayKey === key))
     result.push({
       key,
       date: day,
       label: `${day.getMonth() + 1}月${day.getDate()}日`,
       weekday: ['日', '一', '二', '三', '四', '五', '六'][day.getDay()],
       sessions: items,
-      pieces: items.flatMap(session => splitSessionByDays(session).filter(piece => piece.dayKey === key))
+      pieces: items.flatMap(session => splitSessionByDays(session, options).filter(piece => piece.dayKey === key))
     })
   }
   return result
@@ -237,20 +255,20 @@ function buildThreeDayGrid(anchor, sessions = []) {
   return buildDays(startOfDay(anchor), 3, sessions)
 }
 
-function buildWeekGrid(anchor, sessions = []) {
-  return buildDays(startOfWeek(anchor), 7, sessions)
+function buildWeekGrid(anchor, sessions = [], options = {}) {
+  return buildDays(startOfWeek(anchor), 7, sessions, options)
 }
 
-function buildMonthGrid(anchor, sessions = []) {
+function buildMonthGrid(anchor, sessions = [], options = {}) {
   const month = asDate(anchor)
   if (!month) return { year: 0, month: 0, weeks: [], days: [] }
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
   const monday = startOfWeek(first)
-  const days = buildDays(monday, 42, sessions).map(day => {
+  const days = buildDays(monday, 42, sessions, options).map(day => {
     const ownMonth = day.date.getMonth() === month.getMonth()
-    const daySessions = sessions.filter(session => splitSessionByDays(session).some(piece => piece.dayKey === day.key))
+    const daySessions = sessions.filter(session => splitSessionByDays(session, options).some(piece => piece.dayKey === day.key))
     const totalSeconds = daySessions.reduce((sum, session) => {
-      const pieces = splitSessionByDays(session).filter(piece => piece.dayKey === day.key)
+      const pieces = splitSessionByDays(session, options).filter(piece => piece.dayKey === day.key)
       return sum + pieces.reduce((partSum, piece) => partSum + (piece.segmentEnd - piece.segmentStart) / 1000, 0)
     }, 0)
     return { ...day, ownMonth, count: daySessions.length, totalSeconds, sessions: daySessions }
@@ -275,13 +293,80 @@ function aggregateDaily(sessions) {
   return result
 }
 
+function sessionDurationSeconds(session, now = new Date()) {
+  const bounds = sessionBounds(session, now)
+  if (!session.ended_at) return bounds ? Math.max(0, Math.floor((bounds.end - bounds.start) / 1000)) : 0
+  if (typeof session.duration_seconds === 'number' && Number.isFinite(session.duration_seconds)) {
+    return Math.max(0, Math.floor(session.duration_seconds))
+  }
+  return bounds ? Math.max(0, Math.floor((bounds.end - bounds.start) / 1000)) : 0
+}
+
+function historyRangeStart(range, now = new Date()) {
+  if (range === 'all') return null
+  const days = range === '7d' ? 7 : 30
+  return new Date(asDate(now).getTime() - days * DAY_MS)
+}
+
+function filterHistorySessions(sessions = [], range = '30d', now = new Date()) {
+  const current = asDate(now) || new Date()
+  const start = historyRangeStart(range, current)
+  return (sessions || []).filter(session => {
+    const started = asDate(session.started_at)
+    if (!started) return false
+    if (!start) return true
+    const end = session.ended_at ? asDate(session.ended_at) : current
+    return Boolean(end && end >= start)
+  }).slice().sort((left, right) => new Date(right.started_at) - new Date(left.started_at))
+}
+
+function buildScheduleHeatmap(sessions = [], now = new Date()) {
+  const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0))
+  for (const session of sessions || []) {
+    const started = asDate(session.started_at)
+    if (!started) continue
+    cells[(started.getDay() + 6) % 7][started.getHours()] += 1 + sessionDurationSeconds(session, now) / 3600
+  }
+  const maximum = Math.max(0, ...cells.flat())
+  return cells.map(row => row.map(value => ({
+    value,
+    empty: value === 0,
+    opacity: value ? Math.min(1, 0.2 + value / maximum * 0.8) : 0
+  })))
+}
+
+function dayProgressStyle(session, now = new Date()) {
+  const start = asDate(session.started_at)
+  if (!start) return { left: '0%', width: '0%' }
+  const startMinutes = start.getHours() * 60 + start.getMinutes()
+  const durationMinutes = sessionDurationSeconds(session, now) / 60
+  const widthMinutes = Math.min(1440 - startMinutes, Math.max(4, Math.min(1440, durationMinutes)))
+  return {
+    left: (startMinutes / 1440 * 100).toFixed(3) + '%',
+    width: (widthMinutes / 1440 * 100).toFixed(3) + '%'
+  }
+}
+
+function historyStats(sessions = [], now = new Date()) {
+  const rows = sessions || []
+  const durations = rows.map(session => sessionDurationSeconds(session, now))
+  const totalSeconds = durations.reduce((sum, value) => sum + value, 0)
+  let longestIndex = -1
+  durations.forEach((value, index) => {
+    if (longestIndex === -1 || value > durations[longestIndex]) longestIndex = index
+  })
+  return {
+    count: rows.length,
+    totalSeconds,
+    averageSeconds: rows.length ? Math.floor(totalSeconds / rows.length) : 0,
+    longestSeconds: longestIndex === -1 ? 0 : durations[longestIndex],
+    longestStartedAt: longestIndex === -1 ? null : rows[longestIndex].started_at
+  }
+}
+
 function overviewStats(sessions, now = new Date()) {
   const rows = sessions || []
-  const durations = rows.map(session => {
-    const bounds = sessionBounds(session, now)
-    return bounds ? Math.max(0, (bounds.end - bounds.start) / 1000) : 0
-  })
-  const totalSeconds = durations.reduce((sum, value) => sum + value, 0)
+  const summary = historyStats(rows, now)
   const hourDistribution = Array.from({ length: 24 }, () => 0)
   const weekdayDistribution = Array.from({ length: 7 }, () => 0)
   rows.forEach(session => {
@@ -294,10 +379,7 @@ function overviewStats(sessions, now = new Date()) {
   const sorted = rows.filter(item => asDate(item.started_at)).sort((a, b) => new Date(b.started_at) - new Date(a.started_at))
   const latest = sorted[0]
   return {
-    count: rows.length,
-    totalSeconds,
-    averageSeconds: rows.length ? totalSeconds / rows.length : 0,
-    longestSeconds: durations.length ? Math.max(...durations) : 0,
+    ...summary,
     latestStartedAt: latest ? latest.started_at : null,
     latestEndedAt: latest ? latest.ended_at : null,
     hourDistribution,
@@ -308,6 +390,7 @@ function overviewStats(sessions, now = new Date()) {
 
 module.exports = {
   asDate,
+  formatApiDateTime,
   dateKey,
   getTimeWindow,
   calculateTimeWindow,
@@ -323,6 +406,12 @@ module.exports = {
   buildWeekGrid,
   buildMonthGrid,
   aggregateDaily,
+  sessionDurationSeconds,
+  historyRangeStart,
+  filterHistorySessions,
+  historyStats,
+  buildScheduleHeatmap,
+  dayProgressStyle,
   overviewStats
   ,densityDays
   ,initialTimelineRange

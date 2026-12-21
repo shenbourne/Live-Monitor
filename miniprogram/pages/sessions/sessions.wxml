@@ -2,13 +2,30 @@
   <view class="title">概览与记录</view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <view class="card totals row"><view><view class="number">{{live}}</view><view class="muted">直播中</view></view><view><view class="number">{{total}}</view><view class="muted">监控总数</view></view><view><view class="number">{{alerts}}</view><view class="muted">异常</view></view></view>
+  <view wx:if="{{liveStreamers.length}}" class="live-section">
+    <view class="section live-heading"><text class="live-dot"></text><text>正在直播</text><text class="badge">{{liveStreamers.length}}</text></view>
+    <view class="live-grid">
+      <view wx:for="{{liveStreamers}}" wx:key="id" class="live-card action-button" role="button" hover-class="button-hover" data-id="{{item.id}}" bindtap="openLive">
+        <view class="live-cover" style="background:{{item.color}}">
+          <image wx:if="{{item.coverSrc}}" src="{{item.coverSrc}}" mode="aspectFill" data-id="{{item.id}}" data-kind="cover" binderror="imageError"/>
+          <text wx:else>{{item.initial}}</text>
+          <text class="live-pill">直播中 · {{item.metaLabel}}</text>
+        </view>
+        <view class="live-body">
+          <view class="live-name"><text class="platform-badge platform-{{item.platform}}">{{item.platformName}}</text><text>{{item.displayName}}</text></view>
+          <view class="live-title">{{item.title || '直播中'}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
   <view class="section">平台健康</view>
   <view class="grid"><view wx:for="{{platforms}}" wx:key="key" class="card platform"><view class="row"><text style="color:{{item.color}}">{{item.name}}</text><text class="badge">{{item.health}}</text></view><view class="platform-count">{{item.live}} <text class="muted">/ {{item.total}} 在线</text></view><view wx:if="{{item.backoff}}" class="muted">退避至 {{item.backoff}}</view><view wx:if="{{item.lastError}}" class="error">{{item.lastError}}</view></view></view>
   <view class="section">开播甘特图</view>
   <view class="timeline-toolbar">
     <picker range="{{platformOptions}}" range-key="name" bindchange="choosePlatform"><view class="select-pill">平台：{{platform || '全部'}} ▾</view></picker>
+    <picker range="{{groupOptions}}" range-key="name" bindchange="chooseGroup"><view class="select-pill">分组：{{group || '全部'}} ▾</view></picker>
     <picker range="{{streamerOptions}}" range-key="name" bindchange="chooseStreamer"><view class="select-pill">主播：{{streamerId ? '已选择' : '全部'}} ▾</view></picker>
-    <view class="range-label">密度</view><view class="range-tabs"><view wx:for="{{rangeOptions}}" wx:key="key" class="range-tab {{range === item.key ? 'active' : ''}} action-button" role="button" hover-class="button-hover" data-range="{{item.key}}" bindtap="chooseRange">{{item.name}}</view></view>
+    <view class="range-tabs"><view wx:for="{{rangeOptions}}" wx:key="key" class="range-tab {{range === item.key ? 'active' : ''}} action-button" role="button" hover-class="button-hover" data-range="{{item.key}}" bindtap="chooseRange">{{item.name}}</view></view>
     <view class="secondary now-button action-button" role="button" hover-class="button-hover" bindtap="goNow">回到现在</view>
   </view>
   <view wx:if="{{!lanes.length}}" class="empty">所选时间范围暂无开播记录</view>

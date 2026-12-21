@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { isLiveCheckRestricted, showDate, showDuration, type PlatformStatus, type Streamer } from '../types'
 import PlatformBadge from './PlatformBadge.vue'
 import MarqueeText from './MarqueeText.vue'
@@ -9,6 +9,12 @@ const props = defineProps<{ streamer: Streamer; platformStatus?: PlatformStatus;
 defineEmits<{ edit: []; toggle: []; check: []; remove: [] }>()
 
 const restricted = computed(() => isLiveCheckRestricted(props.streamer, props.platformStatus))
+const coverAttempt = ref(0)
+const coverCandidates = computed(() => [...new Set([
+  props.streamer.cover_proxy_url,
+  props.streamer.cover_url,
+].filter(Boolean))])
+const coverSrc = computed(() => coverCandidates.value[coverAttempt.value] || '')
 const elapsed = computed(() =>
   props.streamer.live_started_at
     ? showDuration(Math.max(0, Math.floor((props.now - Date.parse(props.streamer.live_started_at)) / 1000)))
@@ -18,6 +24,10 @@ const elapsed = computed(() =>
 const displayName = computed(() =>
   props.streamer.alias || props.streamer.nickname || props.streamer.room_id,
 )
+
+function onCoverError() {
+  if (coverAttempt.value < coverCandidates.value.length) coverAttempt.value += 1
+}
 </script>
 
 <template>
@@ -70,11 +80,12 @@ const displayName = computed(() =>
   <article v-else class="streamer-card">
     <a class="streamer-cover" :href="streamer.room_url" target="_blank" rel="noopener noreferrer">
       <img
-        v-if="streamer.cover_url"
-        :src="streamer.cover_url"
+        v-if="coverSrc"
+        :src="coverSrc"
         :alt="displayName"
         loading="lazy"
         referrerpolicy="no-referrer"
+        @error="onCoverError"
       >
       <div v-else class="cover-fallback" aria-hidden="true">
         <VsIcon name="broadcast" :size="24" />

@@ -50,6 +50,8 @@ export interface Streamer extends Target {
   viewer_count: number | null
   live_started_at: string | null
   last_ended_at: string | null
+  cover_proxy_url?: string | null
+  avatar_proxy_url?: string | null
 }
 
 export interface PlatformStatus {
@@ -65,6 +67,7 @@ export interface Summary {
   live: number
   alerts: number
   last_poll_at: string | null
+  live_streamers?: Streamer[]
   platforms: Record<Platform, PlatformStatus>
 }
 

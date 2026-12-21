@@ -1,25 +1,123 @@
 <view class="page history-page">
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <view wx:if="{{room}}" class="history-head card">
-    <view class="history-visual" style="background:{{room.color}}"><image wx:if="{{coverSrc}}" src="{{coverSrc}}" mode="aspectFill" binderror="imageError" data-kind="cover"/><text wx:else>{{room.initial}}</text></view><view class="history-avatar" style="background:{{room.color}}"><image wx:if="{{avatarSrc}}" src="{{avatarSrc}}" mode="aspectFill" binderror="imageError" data-kind="avatar"/><text wx:else>{{room.initial}}</text></view>
-    <view class="history-identity"><view class="row"><text class="platform-badge platform-{{room.platform}}">{{room.platformName}}</text><text class="status-label {{room.status.tone}}">{{room.status.label}}</text></view><view class="history-name">{{room.displayName}}</view><view class="muted">{{room.group_name || '未分组'}} · 房间 {{room.room_id}}</view></view>
+    <view class="history-visual" style="background:{{room.color}}">
+      <image wx:if="{{coverSrc}}" src="{{coverSrc}}" mode="aspectFill" binderror="imageError" data-kind="cover"/>
+      <text wx:else>{{room.initial}}</text>
+    </view>
+    <view class="history-avatar" style="background:{{room.color}}">
+      <image wx:if="{{avatarSrc}}" src="{{avatarSrc}}" mode="aspectFill" binderror="imageError" data-kind="avatar"/>
+      <text wx:else>{{room.initial}}</text>
+    </view>
+    <view class="history-identity">
+      <view class="row">
+        <text class="platform-badge platform-{{room.platform}}">{{room.platformName}}</text>
+        <text class="status-label {{room.status.tone}}">{{room.statusLabel}}</text>
+      </view>
+      <view class="history-name">{{room.displayName}}</view>
+      <view class="history-room">房间 {{room.room_id}}</view>
+    </view>
+    <view class="copy-room action-button" role="button" hover-class="button-hover" bindtap="copyRoom">复制直播间链接</view>
   </view>
+
+  <view wx:if="{{room}}" class="history-controls card">
+    <view class="range-switch">
+      <view wx:for="{{ranges}}" wx:key="key" class="range-option action-button {{range === item.key ? 'active' : ''}}" role="button" hover-class="button-hover" data-range="{{item.key}}" bindtap="chooseRange">{{item.label}}</view>
+    </view>
+    <view wx:if="{{stats}}" class="stats-strip">
+      <view class="stat-item"><text class="stat-label">场次</text><text class="stat-value">{{stats.count}}</text></view>
+      <view class="stat-divider"></view>
+      <view class="stat-item"><text class="stat-label">总时长</text><text class="stat-value">{{stats.totalLabel}}</text></view>
+      <view class="stat-divider"></view>
+      <view class="stat-item"><text class="stat-label">场均</text><text class="stat-value">{{stats.averageLabel}}</text></view>
+      <view class="stat-divider"></view>
+      <view class="stat-item"><text class="stat-label">最长</text><text class="stat-value">{{stats.longestLabel}}</text><text wx:if="{{stats.longestDate}}" class="stat-date">{{stats.longestDate}}</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{room}}" class="card heat-card">
+    <view class="section-title">开播规律</view>
+    <view class="heat-map">
+      <view class="heat-row heat-header">
+        <view class="heat-day"></view>
+        <view wx:for="{{24}}" wx:key="*this" class="heat-hour">{{index}}</view>
+      </view>
+      <view wx:for="{{heatmap}}" wx:key="key" wx:for-item="row" class="heat-row">
+        <view class="heat-day">{{row.label}}</view>
+        <view wx:for="{{row.cells}}" wx:key="key" wx:for-item="cell" class="heat-cell {{cell.empty ? 'is-empty' : 'is-active'}}" style="{{cell.style}}"></view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{room}}" class="card records-card">
+    <view class="records-head">
+      <view class="section-title">直播记录</view>
+      <view class="view-switch">
+        <view class="view-option action-button {{recordView === 'list' ? 'active' : ''}}" role="button" hover-class="button-hover" data-view="list" bindtap="chooseView">列表</view>
+        <view class="view-option action-button {{recordView === 'calendar' ? 'active' : ''}}" role="button" hover-class="button-hover" data-view="calendar" bindtap="chooseView">日历</view>
+      </view>
+    </view>
+
+    <block wx:if="{{recordView === 'list'}}">
+      <view wx:if="{{!records.length}}" class="empty">暂无开播记录</view>
+      <view wx:for="{{records}}" wx:key="id" class="record-row {{item.live ? 'is-live' : ''}}" data-id="{{item.id}}" bindtap="openDetail">
+        <view class="record-top">
+          <text class="record-date">{{item.dateLabel}}</text>
+          <text class="record-time">{{item.startLabel}} – {{item.endLabel}}</text>
+          <text class="record-duration">{{item.durationLabel}}</text>
+        </view>
+        <view class="record-title">{{item.title || '—'}}<text wx:if="{{item.live}}" class="live-badge">直播中</text></view>
+        <view class="day-track"><view class="day-track-fill" style="{{item.style}}"></view></view>
+      </view>
+    </block>
+
+    <block wx:if="{{recordView === 'calendar' && monthGrid}}">
+      <view class="calendar-toolbar">
+        <view class="secondary calendar-button action-button" role="button" hover-class="button-hover" data-amount="-1" bindtap="shiftPeriod">上个月</view>
+        <text class="calendar-title">{{monthGrid.year}}年{{monthGrid.month}}月</text>
+        <view class="secondary calendar-button action-button" role="button" hover-class="button-hover" bindtap="thisMonth">本月</view>
+        <view class="secondary calendar-button action-button" role="button" hover-class="button-hover" data-amount="1" bindtap="shiftPeriod">下个月</view>
+      </view>
+      <view class="month-weekdays"><text wx:for="{{weekdays}}" wx:key="*this">周{{item}}</text></view>
+      <view class="month-grid">
+        <view wx:for="{{monthGrid.days}}" wx:key="key" class="month-day {{item.ownMonth ? '' : 'muted-day'}} {{selectedDay && selectedDay.key === item.key ? 'selected-day' : ''}}" data-key="{{item.key}}" bindtap="selectDay">
+          <text>{{item.label}}</text>
+          <text wx:if="{{item.count}}" class="day-count">{{item.count}}场</text>
+          <text wx:if="{{item.total}}" class="day-duration">{{item.total}}</text>
+        </view>
+      </view>
+      <view wx:if="{{selectedDay}}" class="selected-day-panel">
+        <view class="section-title">{{selectedDay.key}}</view>
+        <view wx:if="{{!selectedDay.sessions.length}}" class="empty">当天无开播记录</view>
+        <view wx:for="{{selectedDay.sessions}}" wx:key="id" class="selected-session" data-id="{{item.id}}" bindtap="openDetail">{{item.started_at}} · {{item.title || '—'}}</view>
+      </view>
+    </block>
+  </view>
+
   <view wx:if="{{room}}" class="manage-grid">
-    <view class="secondary manage-button action-button" role="button" hover-class="button-hover" bindtap="copyRoom">复制直播间链接</view>
     <view class="secondary manage-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="check">立即检测</view>
     <view class="secondary manage-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="toggle">{{room.enabled ? '暂停监控' : '启用监控'}}</view>
     <view class="secondary manage-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="openEdit">编辑</view>
     <view class="danger manage-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="remove">删除</view>
   </view>
-  <view class="history-tabs"><view wx:for="{{tabs}}" wx:key="key" class="history-tab action-button {{view === item.key ? 'active' : ''}}" role="button" hover-class="button-hover" data-view="{{item.key}}" bindtap="chooseView">{{item.name}}</view></view>
-  <view class="period-nav"><view class="secondary nav-button action-button" role="button" hover-class="button-hover" data-amount="-1" bindtap="shiftPeriod">上一周期</view><view class="secondary nav-button action-button" role="button" hover-class="button-hover" bindtap="today">今天</view><view class="secondary nav-button action-button" role="button" hover-class="button-hover" data-amount="1" bindtap="shiftPeriod">下一周期</view></view>
-  <block wx:if="{{view === 'summary' && stats}}">
-    <view class="stats-grid"><view class="card stat"><text>{{stats.count}}</text><label>总开播场次</label></view><view class="card stat"><text>{{stats.totalSeconds}}</text><label>累计秒数</label></view><view class="card stat"><text>{{stats.averageSeconds}}</text><label>平均秒数</label></view><view class="card stat"><text>{{stats.longestSeconds}}</text><label>最长单场秒数</label></view></view>
-    <view class="card"><view class="section">常开播时段</view><view class="bars"><view wx:for="{{stats.hourDistribution}}" wx:key="index" class="bar-wrap"><view class="bar" style="height:{{item * 8 + 4}}rpx"></view><text>{{index}}</text></view></view><view class="section">星期分布</view><view class="weekday-bars"><view wx:for="{{stats.weekdayDistribution}}" wx:key="index" class="weekday-bar"><text>{{['一','二','三','四','五','六','日'][index]}}</text><view class="bar" style="width:{{item * 12 + 8}}rpx"></view></view></view></view>
-  </block>
-  <block wx:if="{{view === 'list'}}"><view wx:if="{{!sessions.length}}" class="empty">暂无开播记录</view><view wx:for="{{sessions}}" wx:key="id" class="card session-row" data-id="{{item.id}}" bindtap="openDetail"><view class="row"><text>{{item.started_at}}</text><text class="badge">{{item.ended_at ? '已结束' : '直播中'}}</text></view><view class="session-title">{{item.title || '暂无标题'}}</view><view class="muted">{{item.ended_at || '现在'}} · {{item.duration_seconds || '进行中'}} 秒</view></view></block>
-  <block wx:if="{{view === 'three' || view === 'week'}}"><view class="schedule-scroll"><view class="day-grid"><view wx:for="{{view === 'three' ? threeDays : weekDays}}" wx:key="key" class="day-column"><view class="day-title">{{item.label}} 周{{item.weekday}}</view><view class="day-track"><view class="hour-labels"><text wx:for="{{24}}" wx:key="*this">{{index}}:00</text></view><view class="day-events"><view wx:for="{{item.pieces}}" wx:key="id" class="calendar-event" style="{{item.style}}" data-id="{{item.id}}" bindtap="openDetail">{{item.title || '直播'}}</view></view></view></view></view></view></block>
-  <block wx:if="{{view === 'month' && monthGrid}}"><view class="month-weekdays"><text wx:for="{{['一','二','三','四','五','六','日']}}" wx:key="*this">周{{item}}</text></view><view class="month-grid"><view wx:for="{{monthGrid.days}}" wx:key="key" class="month-day {{item.ownMonth ? '' : 'muted-day'}} {{selectedDay && selectedDay.key === item.key ? 'selected-day' : ''}}" data-key="{{item.key}}" bindtap="selectDay"><text>{{item.label}}</text><text wx:if="{{item.count}}" class="day-count">{{item.count}}场</text><text wx:if="{{item.total}}" class="day-duration">{{item.total}}</text></view></view><view wx:if="{{selectedDay}}" class="card"><view class="section">{{selectedDay.label}} 明细</view><view wx:for="{{selectedDay.sessions}}" wx:key="id" class="session-row" data-id="{{item.id}}" bindtap="openDetail">{{item.started_at}} · {{item.title || '暂无标题'}}</view></view></block>
 </view>
-<view wx:if="{{detail}}" class="overlay" bindtap="closeDetail"><view class="detail-sheet" catchtap="noop"><view class="section">开播详情</view><view class="detail-name">{{detail.title || '暂无标题'}}</view><view class="muted">{{detail.started_at}} → {{detail.ended_at || '直播中'}}</view><view class="secondary detail-button action-button" role="button" hover-class="button-hover" bindtap="closeDetail">关闭</view></view></view>
-<view wx:if="{{edit}}" class="overlay" bindtap="closeEdit"><view class="detail-sheet" catchtap="noop"><view class="section">编辑直播间</view><view class="field"><text class="label">备注</text><input class="input" value="{{edit.alias}}" data-field="alias" bindinput="input"/></view><view class="field"><text class="label">分组</text><input class="input" value="{{edit.group_name}}" data-field="group_name" bindinput="input"/></view><view class="row"><text>启用通知</text><switch checked="{{edit.notify_enabled}}" color="#12866a" bindchange="notify"/></view><view class="primary detail-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="saveEdit">保存</view><view class="secondary detail-button action-button" role="button" hover-class="button-hover" bindtap="closeEdit">取消</view></view></view>
+
+<view wx:if="{{detail}}" class="overlay" bindtap="closeDetail">
+  <view class="detail-sheet" catchtap="noop">
+    <view class="section-title">开播详情</view>
+    <view class="detail-name">{{detail.title || '—'}}</view>
+    <view class="muted">{{detail.started_at}} → {{detail.ended_at || '直播中'}}</view>
+    <view class="secondary detail-button action-button" role="button" hover-class="button-hover" bindtap="closeDetail">关闭</view>
+  </view>
+</view>
+
+<view wx:if="{{edit}}" class="overlay" bindtap="closeEdit">
+  <view class="detail-sheet" catchtap="noop">
+    <view class="section-title">编辑直播间</view>
+    <view class="field"><text class="label">备注</text><input class="input" value="{{edit.alias}}" data-field="alias" bindinput="input"/></view>
+    <view class="field"><text class="label">分组</text><input class="input" value="{{edit.group_name}}" data-field="group_name" bindinput="input"/></view>
+    <view class="row"><text>启用通知</text><switch checked="{{edit.notify_enabled}}" color="#12866a" bindchange="notify"/></view>
+    <view class="primary detail-button action-button {{busy ? 'is-disabled' : ''}}" role="button" hover-class="button-hover" bindtap="saveEdit">保存</view>
+    <view class="secondary detail-button action-button" role="button" hover-class="button-hover" bindtap="closeEdit">取消</view>
+  </view>
+</view>

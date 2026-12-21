@@ -3,64 +3,136 @@ const format = require('../../utils/format')
 const roomView = require('../../utils/room-view')
 const schedule = require('../../utils/schedule')
 
-const tabs = [{ key: 'summary', name: '概览' }, { key: 'list', name: '列表' }, { key: 'three', name: '三日' }, { key: 'week', name: '周' }, { key: 'month', name: '月' }]
+const ranges = [{ key: '7d', label: '近7天' }, { key: '30d', label: '近30天' }, { key: 'all', label: '全部' }]
+const weekdays = ['一', '二', '三', '四', '五', '六', '日']
+
+function pad(value) { return String(value).padStart(2, '0') }
+function monthDay(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : (date.getMonth() + 1) + '月' + date.getDate() + '日'
+}
+function clockLabel(value) { return pad(new Date(value).getHours()) + ':' + pad(new Date(value).getMinutes()) }
 
 Page({
   data: {
-    id: '', room: null, sessions: [], tabs, view: 'summary', anchor: null, stats: null,
-    threeDays: [], weekDays: [], monthGrid: null, detail: null, edit: null, busy: false,
-    error: '', coverSrc: '', avatarSrc: '', coverSource: 'placeholder', avatarSource: 'placeholder'
+    id: '', room: null, sessions: [], ranges, range: '30d', recordView: 'list', weekdays,
+    anchor: null, stats: null, heatmap: [], records: [], monthGrid: null, selectedDay: null,
+    detail: null, edit: null, busy: false, error: '',
+    coverSrc: '', avatarSrc: '', coverSource: 'placeholder', avatarSource: 'placeholder'
   },
   onLoad(options) {
     this.setData({ id: options.id || '' })
     this.refresh()
   },
+  onShow() {
+    if (this._clock) return
+    this._clock = setInterval(() => {
+      if (this._rows) this.applyRows(this._rows, new Date())
+    }, 15000)
+  },
+  onHide() { this.clearClock() },
+  onUnload() { this.clearClock() },
+  clearClock() {
+    if (this._clock) clearInterval(this._clock)
+    this._clock = null
+  },
   async onPullDownRefresh() { try { await this.refresh() } finally { wx.stopPullDownRefresh() } },
   async refresh() {
     if (!this.data.id) return
     try {
+      const now = new Date()
+      const sessionParams = [
+        'streamer_id=' + encodeURIComponent(this.data.id),
+        'start_at=1970-01-01T00%3A00%3A00.000%2B00%3A00',
+        'end_at=' + encodeURIComponent(schedule.formatApiDateTime(now)),
+        'limit=2000'
+      ].join('&')
       const [room, rows] = await Promise.all([
         api.request('/api/v1/streamers/' + this.data.id + '?proxy_images=1'),
-        api.request('/api/v1/sessions?streamer_id=' + encodeURIComponent(this.data.id) + '&limit=2000')
+        api.request('/api/v1/sessions?' + sessionParams)
       ])
-      const card = format.roomCard(room, null, api.imageUrl)
-      const anchor = this.data.anchor ? new Date(this.data.anchor) : new Date()
+      const card = format.roomCard(room, null, api.imageUrl, now)
+      const anchor = this.data.anchor ? new Date(this.data.anchor) : now
+      const status = format.roomStatus(room)
       this.setData({
-        room: { ...card, status: format.roomStatus(room) },
-        sessions: rows,
+        room: { ...card, status, statusLabel: room.live_status === 'live' ? status.label : '未开播' },
         anchor: anchor.toISOString(),
-        stats: schedule.overviewStats(rows),
-        threeDays: schedule.buildThreeDayGrid(anchor, rows).map(day => this.decorateDay(day)),
-        weekDays: schedule.buildWeekGrid(anchor, rows).map(day => this.decorateDay(day)),
-        monthGrid: this.decorateMonth(schedule.buildMonthGrid(anchor, rows)),
         coverSrc: card.coverSrc, avatarSrc: card.avatarSrc, coverSource: card.coverSource, avatarSource: card.avatarSource, error: ''
       })
+      this.applyRows(rows, now)
     } catch (error) { this.setData({ error: error.message }) }
   },
-  decorateDay(day) {
-    return { ...day, pieces: day.pieces.map(piece => ({ ...piece, style: `top:${piece.top}%;height:${piece.height}%` })) }
+  applyRows(rows, now = new Date()) {
+    const filtered = schedule.filterHistorySessions(rows, this.data.range, now)
+    const summary = schedule.historyStats(filtered, now)
+    const stats = {
+      count: summary.count,
+      totalLabel: format.duration(summary.totalSeconds),
+      averageLabel: summary.count ? format.duration(summary.averageSeconds) : '—',
+      longestLabel: summary.count ? format.duration(summary.longestSeconds) : '—',
+      longestDate: summary.count ? monthDay(summary.longestStartedAt) : ''
+    }
+    const heatmap = schedule.buildScheduleHeatmap(filtered, now).map((row, day) => ({
+      key: day,
+      label: weekdays[day],
+      cells: row.map((cell, hour) => ({
+        key: hour,
+        empty: cell.empty,
+        style: cell.empty ? '' : 'opacity:' + cell.opacity.toFixed(3)
+      }))
+    }))
+    const records = filtered.map(session => {
+      const live = !session.ended_at
+      const progress = schedule.dayProgressStyle(session, now)
+      return {
+        ...session,
+        live,
+        dateLabel: monthDay(session.started_at),
+        startLabel: clockLabel(session.started_at),
+        endLabel: session.ended_at ? clockLabel(session.ended_at) : '现在',
+        durationLabel: format.duration(schedule.sessionDurationSeconds(session, now)),
+        color: format.platformInfo(session.platform).color,
+        style: 'left:' + progress.left + ';width:' + progress.width + ';background:' + format.platformInfo(session.platform).color
+      }
+    })
+    const anchor = this.data.anchor ? new Date(this.data.anchor) : now
+    this._rows = rows
+    this.setData({
+      sessions: filtered,
+      stats,
+      heatmap,
+      records,
+      monthGrid: this.decorateMonth(schedule.buildMonthGrid(anchor, filtered, { now })),
+      selectedDay: null
+    })
   },
   decorateMonth(grid) {
-    return { ...grid, weeks: grid.weeks.map(week => week.map(day => ({ ...day, label: day.date.getDate(), total: format.duration(day.totalSeconds) }))) }
+    return Object.assign({}, grid, {
+      weeks: grid.weeks.map(week => week.map(day => ({ ...day, label: day.date.getDate(), total: day.count ? format.duration(day.totalSeconds) : '' })))
+    })
   },
-  chooseView(event) {
-    this.setData({ view: event.currentTarget.dataset.view })
-    if (event.currentTarget.dataset.view !== 'summary') this.refresh()
+  chooseRange(event) {
+    const range = event.currentTarget.dataset.range
+    this.setData({ range, selectedDay: null })
+    this.applyRows(this._rows || this.data.sessions, new Date())
   },
+  chooseView(event) { this.setData({ recordView: event.currentTarget.dataset.view }) },
   shiftPeriod(event) {
     const amount = Number(event.currentTarget.dataset.amount)
     const anchor = new Date(this.data.anchor || Date.now())
-    if (this.data.view === 'month') anchor.setMonth(anchor.getMonth() + amount)
-    else if (this.data.view === 'week') anchor.setDate(anchor.getDate() + amount * 7)
-    else anchor.setDate(anchor.getDate() + amount * (this.data.view === 'three' ? 3 : 1))
-    this.setData({ anchor: anchor.toISOString() })
-    this.refresh()
+    anchor.setDate(1)
+    anchor.setMonth(anchor.getMonth() + amount)
+    this.setData({ anchor: anchor.toISOString(), selectedDay: null })
+    this.applyRows(this._rows || this.data.sessions, new Date())
   },
-  today() { this.setData({ anchor: new Date().toISOString() }); this.refresh() },
+  thisMonth() {
+    this.setData({ anchor: new Date().toISOString(), selectedDay: null })
+    this.applyRows(this._rows || this.data.sessions, new Date())
+  },
   selectDay(event) {
     const key = event.currentTarget.dataset.key
     const day = (this.data.monthGrid.days || []).find(item => item.key === key)
-    if (day) this.setData({ selectedDay: day })
+    this.setData({ selectedDay: day || null })
   },
   openDetail(event) {
     const id = event.currentTarget.dataset.id
