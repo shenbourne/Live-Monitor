@@ -15,7 +15,8 @@ function clockLabel(value) { return pad(new Date(value).getHours()) + ':' + pad(
 
 Page({
   data: {
-    id: '', room: null, sessions: [], ranges, range: '30d', recordView: 'list', weekdays,
+    id: '', room: null, sessions: [], ranges, range: 'all', recordView: 'list', weekdays,
+    heatmapLegend: [0.25, 0.5, 0.75, 1],
     anchor: null, stats: null, heatmap: [], records: [], monthGrid: null, selectedDay: null,
     detail: null, edit: null, busy: false, error: '',
     coverSrc: '', avatarSrc: '', coverSource: 'placeholder', avatarSource: 'placeholder'
@@ -37,19 +38,28 @@ Page({
     this._clock = null
   },
   async onPullDownRefresh() { try { await this.refresh() } finally { wx.stopPullDownRefresh() } },
+  async loadSessions(id, now) {
+    const limit = 2000
+    const query = [
+      'streamer_id=' + encodeURIComponent(id),
+      'start_at=1970-01-01T00%3A00%3A00.000%2B00%3A00',
+      'end_at=' + encodeURIComponent(schedule.formatApiDateTime(now)),
+      'limit=' + limit
+    ].join('&')
+    const rows = []
+    for (let offset = 0; ; offset += limit) {
+      const page = await api.request('/api/v1/sessions?' + query + (offset ? '&offset=' + offset : ''))
+      rows.push(...page)
+      if (page.length < limit) return rows
+    }
+  },
   async refresh() {
     if (!this.data.id) return
     try {
       const now = new Date()
-      const sessionParams = [
-        'streamer_id=' + encodeURIComponent(this.data.id),
-        'start_at=1970-01-01T00%3A00%3A00.000%2B00%3A00',
-        'end_at=' + encodeURIComponent(schedule.formatApiDateTime(now)),
-        'limit=2000'
-      ].join('&')
       const [room, rows] = await Promise.all([
         api.request('/api/v1/streamers/' + this.data.id + '?proxy_images=1'),
-        api.request('/api/v1/sessions?' + sessionParams)
+        this.loadSessions(this.data.id, now)
       ])
       const card = format.roomCard(room, null, api.imageUrl, now)
       const anchor = this.data.anchor ? new Date(this.data.anchor) : now
@@ -68,22 +78,15 @@ Page({
     const stats = {
       count: summary.count,
       totalLabel: format.duration(summary.totalSeconds),
-      averageLabel: summary.count ? format.duration(summary.averageSeconds) : '—',
+      averageLabel: format.duration(summary.averageSeconds),
       longestLabel: summary.count ? format.duration(summary.longestSeconds) : '—',
       longestDate: summary.count ? monthDay(summary.longestStartedAt) : ''
     }
-    const heatmap = schedule.buildScheduleHeatmap(filtered, now).map((row, day) => ({
-      key: day,
-      label: weekdays[day],
-      cells: row.map((cell, hour) => ({
-        key: hour,
-        empty: cell.empty,
-        style: cell.empty ? '' : 'opacity:' + cell.opacity.toFixed(3)
-      }))
-    }))
+    const heatmap = schedule.buildScheduleHeatmap(filtered, this.data.range, now)
     const records = filtered.map(session => {
       const live = !session.ended_at
-      const progress = schedule.dayProgressStyle(session, now)
+      const progress = schedule.dayProgressTrack(session, now)
+      const color = format.platformInfo(session.platform).color
       return {
         ...session,
         live,
@@ -91,8 +94,12 @@ Page({
         startLabel: clockLabel(session.started_at),
         endLabel: session.ended_at ? clockLabel(session.ended_at) : '现在',
         durationLabel: format.duration(schedule.sessionDurationSeconds(session, now)),
-        color: format.platformInfo(session.platform).color,
-        style: 'left:' + progress.left + ';width:' + progress.width + ';background:' + format.platformInfo(session.platform).color
+        color,
+        progressLabel: progress.label,
+        progress: progress.segments.map(segment => ({
+          ...segment,
+          style: 'left:' + segment.left + ';width:' + segment.width + ';background:' + color
+        }))
       }
     })
     const anchor = this.data.anchor ? new Date(this.data.anchor) : now

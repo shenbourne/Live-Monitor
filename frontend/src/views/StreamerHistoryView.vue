@@ -5,9 +5,10 @@ import { api, messageFrom } from '../api/client'
 import { formatDateOnly, parseIso } from '../utils/schedule'
 import {
   buildHistoryHeatmap,
-  dayProgressStyle,
+  dayProgressTrack,
   filterHistorySessions,
   formatApiDateTime,
+  fetchHistorySessions,
   historyStats,
   sessionDurationSeconds,
   type HistoryRange,
@@ -25,7 +26,9 @@ const streamer = ref<Streamer | null>(null)
 const sessions = ref<Session[]>([])
 const error = ref('')
 const loading = ref(true)
-const range = ref<HistoryRange>('30d')
+const range = ref<HistoryRange>('all')
+const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+const heatmapLegend = [0.25, 0.5, 0.75, 1]
 const recordView = ref<RecordView>('list')
 const now = ref(Date.now())
 const selectedMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
@@ -50,7 +53,7 @@ function isLive(session: Session): boolean {
 
 const filteredSessions = computed(() => filterHistorySessions(sessions.value, range.value, now.value))
 const stats = computed(() => historyStats(filteredSessions.value, now.value))
-const heatmap = computed(() => buildHistoryHeatmap(filteredSessions.value, now.value))
+const heatmap = computed(() => buildHistoryHeatmap(filteredSessions.value, range.value, now.value))
 
 const dateGroups = computed(() => {
   const groups = new Map<string, Session[]>()
@@ -87,18 +90,25 @@ const selectedDaySessions = computed(() =>
     : [],
 )
 
+async function loadSessions(streamerId: number) {
+  const sessionParams = new URLSearchParams({
+    streamer_id: String(streamerId),
+    start_at: '1970-01-01T00:00:00.000+00:00',
+    end_at: formatApiDateTime(new Date()),
+  })
+  return fetchHistorySessions((limit, offset) => {
+    sessionParams.set('limit', String(limit))
+    sessionParams.set('offset', String(offset))
+    return api<Session[]>(`/sessions?${sessionParams}`)
+  })
+}
+
 async function load() {
   error.value = ''
   loading.value = true
-  const sessionParams = new URLSearchParams({
-    streamer_id: String(id.value),
-    start_at: '1970-01-01T00:00:00.000+00:00',
-    end_at: formatApiDateTime(new Date()),
-    limit: '2000',
-  })
   const [streamerResult, sessionsResult] = await Promise.allSettled([
     api<Streamer>(`/streamers/${id.value}`),
-    api<Session[]>(`/sessions?${sessionParams}`),
+    loadSessions(id.value),
   ])
   if (streamerResult.status === 'fulfilled') {
     streamer.value = streamerResult.value
@@ -118,7 +128,7 @@ function compactDuration(seconds: number): string {
 }
 
 function dateLabel(value: string): string {
-  const date = parseIso(value)
+  const date = parseIso(value.includes('T') ? value : `${value}T00:00:00`)
   return date ? `${date.getMonth() + 1}月${date.getDate()}日` : '—'
 }
 
@@ -126,9 +136,10 @@ function endLabel(session: Session): string {
   return session.ended_at ? showTimeShort(session.ended_at) : '现在'
 }
 
-function progressStyle(session: Session): Record<string, string> {
-  return dayProgressStyle(session, now.value)
-}
+const sessionRecords = computed(() => filteredSessions.value.map(session => ({
+  session,
+  progress: dayProgressTrack(session, now.value),
+})))
 
 function openStreamerDetail(session: Session) {
   detailSession.value = session
@@ -212,7 +223,7 @@ onUnmounted(() => {
           <span class="status-dot" :class="{ live: streamer.live_status === 'live', warn: streamer.live_status === 'offline' }" />
           <span class="status-text">{{ streamer.live_status === 'live' ? '直播中' : streamer.live_status === 'offline' ? '未开播' : '待检测' }}</span>
           <span v-if="streamer.live_status === 'live' && streamer.live_started_at" class="status-sub mono">已播 {{ compactDuration(Math.max(0, (now - Date.parse(streamer.live_started_at)) / 1000)) }}</span>
-          <button type="button" class="btn sm" :disabled="!streamer.room_url" @click="openRoom">
+          <button type="button" class="btn primary sm" :disabled="!streamer.room_url" @click="openRoom">
             <VsIcon name="external" :size="12" />
             <span>打开直播间</span>
           </button>
@@ -221,7 +232,7 @@ onUnmounted(() => {
 
       <section class="history-controls panel">
         <div class="range-switch" role="tablist" aria-label="时间范围">
-          <button v-for="item in [{ key: '7d', label: '近7天' }, { key: '30d', label: '近30天' }, { key: 'all', label: '全部' }]" :key="item.key" type="button" role="tab" :class="{ active: range === item.key }" @click="range = item.key as HistoryRange">{{ item.label }}</button>
+          <button v-for="item in [{ key: '7d', label: '近7天' }, { key: '30d', label: '近30天' }, { key: 'all', label: '全部' }]" :key="item.key" type="button" role="tab" :aria-selected="range === item.key" :class="{ active: range === item.key }" @click="range = item.key as HistoryRange">{{ item.label }}</button>
         </div>
         <div class="stats-strip">
           <div><span class="stats-label">场次</span><strong>{{ stats.count }}</strong></div>
@@ -236,13 +247,26 @@ onUnmounted(() => {
 
       <section class="panel heatmap-panel">
         <div class="panel-header"><h2>开播规律</h2></div>
-        <div class="heatmap">
-          <div class="heatmap-corner" />
-          <span v-for="hour in 24" :key="hour" class="heatmap-hour mono">{{ hour - 1 }}</span>
-          <template v-for="(row, day) in heatmap" :key="day">
-            <span class="heatmap-day">{{ ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][day] }}</span>
-            <span v-for="(cell, hour) in row" :key="`${day}-${hour}`" class="heatmap-cell" :style="cell.style" :title="`${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][day]} ${hour}点`" />
-          </template>
+        <div class="heatmap-layout">
+          <div class="heatmap-weekdays">
+            <span aria-hidden="true" />
+            <span v-for="day in weekdays" :key="day">{{ day }}</span>
+          </div>
+          <div class="heatmap" tabindex="0" role="region" aria-label="开播日历热力图">
+            <div v-for="week in heatmap" :key="week.key" class="heatmap-week">
+              <span class="heatmap-month">{{ week.month }}</span>
+              <span v-for="(cell, weekday) in week.cells" :key="weekday" class="heatmap-cell"
+                :class="{ 'is-active': cell?.value, 'is-padding': !cell }" :style="{ opacity: cell?.opacity }"
+                :data-date="cell?.date" :data-value="cell?.value.toFixed(4)"
+                :title="cell ? `${cell.date} · 活跃度 ${cell.value.toFixed(2)}` : undefined" />
+            </div>
+          </div>
+        </div>
+        <div class="heatmap-legend" aria-label="开播活跃度由少到多">
+          <span>少</span>
+          <span class="heatmap-cell" />
+          <span v-for="opacity in heatmapLegend" :key="opacity" class="heatmap-cell is-active" :style="{ opacity }" />
+          <span>多</span>
         </div>
       </section>
 
@@ -257,12 +281,14 @@ onUnmounted(() => {
         <div v-if="recordView === 'list'" class="panel-body">
           <div v-if="filteredSessions.length === 0" class="table-empty">暂无开播记录</div>
           <div v-else class="session-list">
-            <article v-for="session in filteredSessions" :key="session.id" class="session-row" :class="{ 'is-live': isLive(session) }" @click="openStreamerDetail(session)">
+            <article v-for="{ session, progress } in sessionRecords" :key="session.id" class="session-row" :class="{ 'is-live': isLive(session) }" @click="openStreamerDetail(session)">
               <div class="session-date mono">{{ dateLabel(session.started_at) }}</div>
               <div class="session-time mono">{{ showTimeShort(session.started_at) }} – {{ endLabel(session) }}</div>
               <div class="session-duration mono">{{ compactDuration(sessionDuration(session)) }}</div>
               <div class="session-info"><strong>{{ session.title || '—' }}</strong><span v-if="isLive(session)" class="tag live">直播中</span></div>
-              <div class="day-progress" aria-hidden="true"><span class="day-progress-fill" :style="{ ...progressStyle(session), background: platformColor[session.platform] || 'var(--accent)' }" /></div>
+              <div class="day-progress" role="img" :aria-label="progress.label" :title="progress.label">
+                <span v-for="segment in progress.segments" :key="segment.left" class="day-progress-fill" :style="{ left: segment.left, width: segment.width, background: platformColor[session.platform] || 'var(--accent)' }" />
+              </div>
             </article>
           </div>
         </div>
@@ -311,7 +337,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.streamer-history-wrap { display: grid; gap: 16px; }
+.streamer-history-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .streamer-head { display: flex; align-items: center; gap: 16px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
 .streamer-avatar { width: 72px; height: 72px; border-radius: 14px; background: var(--surface-subtle); overflow: hidden; display: grid; place-items: center; flex: none; }
 .streamer-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -326,22 +352,29 @@ onUnmounted(() => {
 .status-text { color: var(--text-strong); font-size: 13px; font-weight: 700; }
 .status-sub { color: var(--text-muted); font-size: 12px; }
 .history-controls { display: grid; gap: 16px; padding: 16px 18px; }
-.range-switch { display: inline-flex; gap: 4px; width: fit-content; padding: 4px; border-radius: 999px; background: var(--surface-subtle); }
+.range-switch { display: inline-flex; justify-self: start; gap: 4px; width: fit-content; padding: 4px; border-radius: 999px; background: var(--surface-subtle); }
 .range-switch button { border: 0; border-radius: 999px; padding: 7px 16px; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; font-size: 13px; }
 .range-switch button.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .08); font-weight: 700; }
 .range-switch.compact button { padding: 5px 12px; font-size: 12px; }
-.stats-strip { display: flex; align-items: center; gap: 18px; }
+.stats-strip { display: flex; justify-content: center; align-items: center; gap: 18px; }
 .stats-strip > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .stats-strip strong { color: var(--text-strong); font-size: 18px; white-space: nowrap; }
 .stats-strip small { color: var(--text-muted); font-size: 11px; }
 .stats-label { color: var(--text-muted); font-size: 12px; }
 .stats-strip i { width: 1px; height: 26px; background: var(--border); }
 .heatmap-panel, .records-panel { overflow: hidden; }
-.heatmap { display: grid; grid-template-columns: 48px repeat(24, minmax(18px, 1fr)); gap: 4px; padding: 4px 18px 18px; overflow-x: auto; }
-.heatmap-corner { min-width: 48px; }
-.heatmap-hour, .heatmap-day { display: grid; align-items: center; justify-content: center; min-height: 22px; color: var(--text-muted); font-size: 10px; }
-.heatmap-day { justify-content: start; font-size: 11px; }
-.heatmap-cell { min-width: 18px; min-height: 24px; border-radius: 4px; background: var(--accent); opacity: .18; }
+.heatmap-layout { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; column-gap: 12px; padding: 12px 18px 8px; }
+.heatmap { display: flex; align-items: start; gap: 4px; min-width: 0; overflow-x: auto; }
+.heatmap:focus-visible { outline-offset: -2px; }
+.heatmap-weekdays, .heatmap-week { display: grid; grid-template-rows: 18px repeat(7, 22px); align-items: center; gap: 4px; color: var(--text-muted); font-size: 11px; }
+.heatmap-weekdays { align-self: start; white-space: nowrap; }
+.heatmap-week { flex: 0 0 22px; grid-template-columns: 22px; }
+.heatmap-month { white-space: nowrap; }
+.heatmap-cell { display: block; width: 22px; height: 22px; border-radius: 4px; background: var(--accent); opacity: .18; }
+.heatmap-cell.is-active { opacity: 1; }
+.heatmap-cell.is-padding { visibility: hidden; }
+.heatmap-legend { display: flex; justify-content: flex-end; align-items: center; gap: 4px; padding: 0 18px 14px; color: var(--text-muted); font-size: 11px; }
+.heatmap-legend .heatmap-cell { width: 12px; height: 12px; border-radius: 3px; }
 .records-panel .panel-header { align-items: center; }
 .session-list { display: grid; gap: 8px; }
 .session-row { display: grid; grid-template-columns: 88px 130px 92px minmax(120px, 1fr) minmax(120px, 22%); align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
@@ -352,7 +385,7 @@ onUnmounted(() => {
 .session-info strong { overflow: hidden; color: var(--text-strong); text-overflow: ellipsis; white-space: nowrap; }
 .day-progress { position: relative; height: 6px; overflow: hidden; border-radius: 99px; background: var(--surface-subtle); }
 .day-progress::before { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(4.166% - 1px), var(--border) calc(4.166% - 1px), var(--border) 4.166%); content: ''; }
-.day-progress-fill { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: inherit; }
+.day-progress-fill { position: absolute; top: 0; bottom: 0; border-radius: inherit; }
 .calendar-body { display: grid; gap: 14px; }
 .calendar-toolbar { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--border); }
@@ -374,7 +407,8 @@ onUnmounted(() => {
 .field-label { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 760px) {
   .streamer-head { align-items: flex-start; flex-wrap: wrap; }
-  .streamer-status { align-items: flex-start; margin-left: 88px; }
+  .streamer-meta { flex: 1 1 calc(100% - 88px); }
+  .streamer-status { flex: 1 0 calc(100% - 88px); flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: 88px; }
   .stats-strip { flex-wrap: wrap; gap: 10px 14px; }
   .stats-strip i { display: none; }
   .session-row { grid-template-columns: 1fr 1fr; }

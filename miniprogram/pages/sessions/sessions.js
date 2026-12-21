@@ -12,12 +12,17 @@ const rangeOptions = [
 Page({
   data: {
     platforms: [], platformOptions: [{ key: '', name: '全部平台' }], groupOptions: [{ key: '', name: '全部分组' }], streamerOptions: [{ id: '', name: '全部主播' }],
-    sessions: [], lanes: [], ticks: [], rangeStartMs: 0, rangeEndMs: 0, viewportWidth: 1, timelineWidth: 1, gridStep: 1,
-    currentPosition: 0, currentScrollLeft: 0, range: '7d', rangeOptions, platform: '', group: '', streamerId: '',
+    sessions: [], lanes: [], ticks: [], rangeStartMs: 0, rangeEndMs: 0, viewportWidth: 1, timelineWidth: 1,
+    currentPosition: null, currentScrollLeft: 0, range: '7d', rangeOptions, platform: '', group: '', streamerId: '',
     total: 0, live: 0, alerts: 0, liveStreamers: [], error: '', selected: null, expanding: false, pendingScrollLeft: 0
   },
 
-  onShow() { this.refresh() },
+  onShow() {
+    this.refresh()
+    this._clock = setInterval(() => this.setData({ currentPosition: this.currentTimePosition(this.data) }), 15000)
+  },
+  onHide() { clearInterval(this._clock) },
+  onUnload() { clearInterval(this._clock) },
 
   async onPullDownRefresh() {
     try { await this.refresh() } finally { wx.stopPullDownRefresh() }
@@ -94,8 +99,8 @@ Page({
       this.setData({
         platforms, sessions: merged, lanes, groupOptions, group, streamerOptions, streamerId,
         platformOptions: [{ key: '', name: '全部平台' }, ...platforms],
-        ticks: schedule.buildDensityTicks(this.data.range, metrics.startMs, metrics.endMs, this.data.viewportWidth),
-        timelineWidth: metrics.timelineWidth, gridStep: metrics.gridStep, currentPosition: this.currentTimePosition(metrics),
+        ticks: schedule.buildDensityTicks(this.data.range, metrics.startMs, metrics.endMs),
+        timelineWidth: metrics.timelineWidth, currentPosition: this.currentTimePosition(this.data),
         total: summary.total || 0, live: summary.live || 0, alerts: summary.alerts || 0, liveStreamers, error: ''
       }, () => { if (centerNow) this.scrollToNow() })
     } catch (error) {
@@ -117,8 +122,8 @@ Page({
     return { left: Math.max(0, (clippedStart - metrics.startMs) / Math.max(1, metrics.endMs - metrics.startMs) * 100), width: Math.max(0, (clippedEnd - clippedStart) / Math.max(1, metrics.endMs - metrics.startMs) * 100) }
   },
 
-  currentTimePosition(metrics) {
-    return Math.max(0, Math.min(100, (Date.now() - metrics.startMs) / Math.max(1, metrics.endMs - metrics.startMs) * 100))
+  currentTimePosition({ rangeStartMs, rangeEndMs }) {
+    return schedule.timelineNowPosition(Date.now(), rangeStartMs, rangeEndMs)
   },
 
   chooseRange(event) {

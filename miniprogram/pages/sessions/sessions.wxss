@@ -11,6 +11,7 @@
 .live-name { display: flex; align-items: center; gap: 7rpx; overflow: hidden; color: #18332a; font-size: 24rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .live-name .platform-badge { flex: none; padding: 4rpx 8rpx; font-size: 17rpx; }
 .live-title { overflow: hidden; margin-top: 8rpx; color: #65766d; font-size: 21rpx; text-overflow: ellipsis; white-space: nowrap; }
+.live-meta { overflow: hidden; margin-top: 6rpx; color: #65766d; font-size: 19rpx; text-overflow: ellipsis; white-space: nowrap; }
 .totals > view { flex: 1; }
 .number { font-size: 44rpx; font-weight: 700; color: #13866a; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; }
@@ -21,18 +22,23 @@
 .range-tabs { display: flex; gap: 8rpx; }
 .range-tab.active { background: #d8f1e5; color: #08775a; font-weight: 700; }
 .now-button { background: #eaf5ef; color: #14765e; }
-.gantt { overflow: hidden; margin-top: 18rpx; border: 1rpx solid #e1ebe5; border-radius: 18rpx; background: #fff; }
-.gantt-head, .gantt-row { display: flex; min-height: 92rpx; border-bottom: 1rpx solid #edf2ee; }
+.gantt { display: flex; overflow: hidden; margin-top: 18rpx; border: 1rpx solid #e1ebe5; border-radius: 18rpx; background: #fff; }
+.gantt-head, .gantt-row { display: flex; height: 92rpx; box-sizing: border-box; border-bottom: 1rpx solid #edf2ee; }
 .gantt-row:last-child { border-bottom: 0; }
-.lane-head, .lane-name { display: flex; align-items: center; flex: 0 0 170rpx; width: 170rpx; padding: 0 14rpx; box-sizing: border-box; color: #385449; font-size: 22rpx; }
+.lane-labels { flex: 0 0 170rpx; }
+.lane-head, .lane-name { align-items: center; width: 170rpx; padding: 0 14rpx; color: #385449; font-size: 22rpx; }
 .lane-name { gap: 7rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lane-dot { flex: 0 0 12rpx; width: 12rpx; height: 12rpx; border-radius: 50%; }
-.timeline-scroll { flex: 1; min-width: 0; white-space: nowrap; }
-.timeline-inner { position: relative; height: 100%; min-height: 92rpx; background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--grid-step) - 1rpx), #f0f4f1 calc(var(--grid-step) - 1rpx), #f0f4f1 var(--grid-step)); }
-.tick-row { position: relative; height: 92rpx; }
-.tick { position: absolute; top: 13rpx; display: flex; flex-direction: column; gap: 4rpx; color: #7f9188; font-size: 18rpx; transform: translateX(-50%); }
-.gantt-bar { position: absolute; top: 28rpx; height: 38rpx; overflow: hidden; padding: 0 10rpx; box-sizing: border-box; border-radius: 9rpx; color: #fff; font-size: 19rpx; line-height: 38rpx; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4rpx 10rpx rgba(18, 80, 60, .18); }
-.current-line { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2rpx; background: #e45252; }
+.timeline-scroll { flex: 1; width: 0; min-width: 0; white-space: nowrap; }
+.timeline-inner, .tick-row, .timeline-row { position: relative; }
+.timeline-inner { overflow: hidden; }
+.timeline-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #f0f4f1; pointer-events: none; }
+.timeline-line.midnight { width: 2px; background: #b8ccc0; }
+.tick { position: absolute; top: 13rpx; display: flex; flex-direction: column; gap: 4rpx; padding-left: 6rpx; color: #65766d; font-size: 18rpx; }
+.gantt-bar { position: absolute; top: 28rpx; z-index: 1; height: 38rpx; overflow: hidden; padding: 0 10rpx; box-sizing: border-box; border-radius: 9rpx; color: #fff; font-size: 19rpx; line-height: 38rpx; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4rpx 10rpx rgba(18, 80, 60, .18); }
+.current-line { position: absolute; top: 92rpx; bottom: 0; z-index: 2; width: 2rpx; background: #e45252; pointer-events: none; }
+.current-line-head { top: 0; bottom: 0; z-index: 1; }
+.tick { z-index: 2; }
 .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; background: rgba(0, 0, 0, .4); }
 .detail-sheet { width: 100%; padding: 28rpx 30rpx calc(40rpx + env(safe-area-inset-bottom)); box-sizing: border-box; border-radius: 28rpx 28rpx 0 0; background: #fff; }
 .detail-name { font-size: 31rpx; font-weight: 700; color: #18332a; }

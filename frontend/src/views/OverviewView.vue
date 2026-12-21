@@ -23,6 +23,7 @@ import {
   timelineBounds,
   buildDensityTicks,
   sessionTimelinePosition,
+  timelineNowOffset,
   expandTimelineRange,
   mergeSessions,
   scrollLeftForTime,
@@ -84,13 +85,8 @@ const ganttLabelWidth = 220
 const timelineViewportWidth = computed(() => Math.max(1, ganttViewportWidth.value - ganttLabelWidth))
 const bounds = computed(() => timelineBounds(rangeStartMs.value, rangeEndMs.value, density.value, timelineViewportWidth.value))
 const timelineWidth = computed(() => (rangeEndMs.value - rangeStartMs.value) * (bounds.value.pxPerMs ?? 0))
-const tickStepHours = computed(() => density.value === '1d' ? 2 : density.value === '3d' ? 6 : 24)
-const gridStepWidth = computed(() => (bounds.value.pxPerMs ?? 0) * tickStepHours.value * 3_600_000)
-const timeTicks = computed(() => buildDensityTicks(bounds.value, density.value).map(tick => ({
-  offset: tick.offset,
-  date: tick.date,
-  time: tick.time,
-})))
+const timeTicks = computed(() => buildDensityTicks(bounds.value, density.value))
+const nowOffset = computed(() => timelineNowOffset(now.value, bounds.value))
 
 const groups = computed(() =>
   [...new Set(streamers.value.flatMap(item => item.group_name ? [item.group_name] : []))].sort(),
@@ -575,18 +571,17 @@ onUnmounted(() => {
             <div class="gantt-lane-header">
               <div class="lane-label sticky-label">主播</div>
               <div class="time-axis">
-                <div v-for="tick in timeTicks" :key="`${tick.offset}-${tick.time}`" class="time-tick" :style="{ left: `${tick.offset}px` }">
+                <div v-if="nowOffset !== null" class="now-line header-now-line" :style="{ left: `${nowOffset}px` }" />
+                <div v-for="tick in timeTicks" :key="tick.at" class="time-tick timeline-line" :class="{ midnight: tick.midnight }" :data-at="tick.at" :style="{ left: `${tick.offset}px` }">
                   <span>{{ tick.date }}</span>
                   <span class="mono">{{ tick.time }}</span>
                 </div>
               </div>
             </div>
             <div class="gantt-body">
-                <div class="gantt-track" :style="{ width: `${timelineWidth}px`, '--grid-step': `${gridStepWidth}px` }">
-                <div
-                  class="now-line"
-                  :style="{ left: `${Math.max(0, Math.round((new Date(now).getTime() - bounds.start.getTime()) / 60000) * bounds.pxPerMinute)}px` }"
-                />
+              <div class="gantt-track" :style="{ width: `${timelineWidth}px` }" aria-hidden="true">
+                <div v-for="tick in timeTicks" :key="tick.at" class="timeline-line" :class="{ midnight: tick.midnight }" :data-at="tick.at" :style="{ left: `${tick.offset}px` }" />
+                <div v-if="nowOffset !== null" class="now-line" :style="{ left: `${nowOffset}px` }" />
               </div>
               <div v-for="lane in ganttLanes" :key="lane.streamerId" class="gantt-lane">
                 <div class="lane-row">
@@ -690,11 +685,16 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-subtle);
 }
-.time-tick {
+.timeline-line {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 120px;
+  border-left: 1px solid var(--border-subtle);
+  pointer-events: none;
+}
+.timeline-line.midnight { border-left-width: 2px; border-left-color: var(--border-strong); }
+.time-tick {
+  width: max-content;
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -704,8 +704,6 @@ onUnmounted(() => {
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
-  border-right: 1px solid var(--border-subtle);
-  pointer-events: none;
 }
 .gantt-body {
   position: relative;
@@ -719,7 +717,6 @@ onUnmounted(() => {
   left: 220px;
   pointer-events: none;
   z-index: 1;
-  background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--grid-step) - 1px), var(--border-subtle) calc(var(--grid-step) - 1px), var(--border-subtle) var(--grid-step));
 }
 .now-line {
   position: absolute;
@@ -731,6 +728,8 @@ onUnmounted(() => {
   z-index: 3;
   pointer-events: none;
 }
+.header-now-line { top: 0; bottom: -2px; }
+.time-tick { z-index: 4; }
 .gantt-lane {
   position: relative;
   display: flex;

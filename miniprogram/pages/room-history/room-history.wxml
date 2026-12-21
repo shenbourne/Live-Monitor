@@ -17,7 +17,7 @@
       <view class="history-name">{{room.displayName}}</view>
       <view class="history-room">房间 {{room.room_id}}</view>
     </view>
-    <view class="copy-room action-button" role="button" hover-class="button-hover" bindtap="copyRoom">复制直播间链接</view>
+    <view class="copy-room primary action-button" role="button" hover-class="button-hover" bindtap="copyRoom">复制直播间链接</view>
   </view>
 
   <view wx:if="{{room}}" class="history-controls card">
@@ -26,11 +26,8 @@
     </view>
     <view wx:if="{{stats}}" class="stats-strip">
       <view class="stat-item"><text class="stat-label">场次</text><text class="stat-value">{{stats.count}}</text></view>
-      <view class="stat-divider"></view>
       <view class="stat-item"><text class="stat-label">总时长</text><text class="stat-value">{{stats.totalLabel}}</text></view>
-      <view class="stat-divider"></view>
       <view class="stat-item"><text class="stat-label">场均</text><text class="stat-value">{{stats.averageLabel}}</text></view>
-      <view class="stat-divider"></view>
       <view class="stat-item"><text class="stat-label">最长</text><text class="stat-value">{{stats.longestLabel}}</text><text wx:if="{{stats.longestDate}}" class="stat-date">{{stats.longestDate}}</text></view>
     </view>
   </view>
@@ -38,14 +35,22 @@
   <view wx:if="{{room}}" class="card heat-card">
     <view class="section-title">开播规律</view>
     <view class="heat-map">
-      <view class="heat-row heat-header">
-        <view class="heat-day"></view>
-        <view wx:for="{{24}}" wx:key="*this" class="heat-hour">{{index}}</view>
+      <view class="heat-weekdays">
+        <view class="heat-month"></view>
+        <text wx:for="{{weekdays}}" wx:key="*this">周{{item}}</text>
       </view>
-      <view wx:for="{{heatmap}}" wx:key="key" wx:for-item="row" class="heat-row">
-        <view class="heat-day">{{row.label}}</view>
-        <view wx:for="{{row.cells}}" wx:key="key" wx:for-item="cell" class="heat-cell {{cell.empty ? 'is-empty' : 'is-active'}}" style="{{cell.style}}"></view>
-      </view>
+      <scroll-view class="heat-scroll" scroll-x="true">
+        <view class="heat-weeks">
+          <view wx:for="{{heatmap}}" wx:key="key" wx:for-item="week" class="heat-week">
+            <text class="heat-month">{{week.month}}</text>
+            <view wx:for="{{week.cells}}" wx:key="key" wx:for-item="cell" class="heat-cell {{cell.padding ? 'is-padding' : cell.value ? 'is-active' : ''}}" style="opacity:{{cell.opacity || 1}}" aria-label="{{cell.key}}"></view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="heat-legend">
+      <text>少</text><view class="heat-cell"></view>
+      <view wx:for="{{heatmapLegend}}" wx:key="*this" class="heat-cell is-active" style="opacity:{{item}}"></view><text>多</text>
     </view>
   </view>
 
@@ -67,7 +72,9 @@
           <text class="record-duration">{{item.durationLabel}}</text>
         </view>
         <view class="record-title">{{item.title || '—'}}<text wx:if="{{item.live}}" class="live-badge">直播中</text></view>
-        <view class="day-track"><view class="day-track-fill" style="{{item.style}}"></view></view>
+        <view class="day-track" aria-role="img" aria-label="{{item.progressLabel}}">
+          <view wx:for="{{item.progress}}" wx:key="left" wx:for-item="segment" class="day-track-fill" style="{{segment.style}}"></view>
+        </view>
       </view>
     </block>
 

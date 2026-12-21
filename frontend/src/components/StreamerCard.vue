@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { isLiveCheckRestricted, showDate, showDuration, type PlatformStatus, type Streamer } from '../types'
 import PlatformBadge from './PlatformBadge.vue'
 import MarqueeText from './MarqueeText.vue'
@@ -104,25 +105,27 @@ function onCoverError() {
     </a>
 
     <div class="streamer-body">
-      <div class="streamer-top">
-        <PlatformBadge :platform="streamer.platform" />
-        <MarqueeText>
-          <strong class="streamer-title-name">{{ displayName }}</strong>
-        </MarqueeText>
-        <span v-if="streamer.group_name" class="tag">{{ streamer.group_name }}</span>
-        <span v-if="!streamer.enabled" class="tag">已暂停</span>
-      </div>
+      <RouterLink class="streamer-history-link" :to="`/rooms/${streamer.id}/history`" :aria-label="`查看 ${displayName} 的开播历史`">
+        <div class="streamer-top">
+          <PlatformBadge :platform="streamer.platform" />
+          <MarqueeText>
+            <strong class="streamer-title-name">{{ displayName }}</strong>
+          </MarqueeText>
+          <span v-if="streamer.group_name" class="tag">{{ streamer.group_name }}</span>
+          <span v-if="!streamer.enabled" class="tag">已暂停</span>
+        </div>
 
-      <MarqueeText direction="vertical" class="streamer-room-title">
-        {{ streamer.title || (restricted ? '直播状态待核实' : '直播中') }}
-      </MarqueeText>
-      <div v-if="streamer.category" class="streamer-category">
-        分区：{{ streamer.category }}
-      </div>
-      <div v-if="streamer.health_status !== 'healthy'" class="streamer-error">
-        <VsIcon name="warning" :size="12" />
-        <span>{{ streamer.last_error || '采集异常' }}</span>
-      </div>
+        <MarqueeText direction="vertical" class="streamer-room-title">
+          {{ streamer.title || (restricted ? '直播状态待核实' : '直播中') }}
+        </MarqueeText>
+        <div v-if="streamer.category" class="streamer-category">
+          分区：{{ streamer.category }}
+        </div>
+        <div v-if="streamer.health_status !== 'healthy'" class="streamer-error">
+          <VsIcon name="warning" :size="12" />
+          <span>{{ streamer.last_error || '采集异常' }}</span>
+        </div>
+      </RouterLink>
 
       <div class="streamer-footer">
         <a class="btn primary xs" :href="streamer.room_url" target="_blank" rel="noopener noreferrer">
@@ -168,3 +171,9 @@ function onCoverError() {
     </div>
   </article>
 </template>
+
+<style scoped>
+.streamer-history-link { display: grid; gap: 7px; min-width: 0; color: inherit; text-decoration: none; border-radius: 4px; }
+.streamer-history-link:hover .streamer-title-name { color: var(--accent); }
+.streamer-history-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>

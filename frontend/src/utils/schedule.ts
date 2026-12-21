@@ -219,6 +219,7 @@ export interface TimelineTick {
   date: string
   time: string
   label: string
+  midnight: boolean
 }
 
 export interface TimelinePosition {
@@ -238,6 +239,7 @@ export interface TimelineExpansion {
 }
 
 const DAY_MS = 86_400_000
+const MIN_DAY_WIDTH_PX: Record<DensityKind, number> = { '1d': 624, '3d': 216, '7d': 96 }
 
 export function densityDays(kind: DensityKind | '24h' | '3d' | '7d'): number {
   return kind === '1d' || kind === '24h' ? 1 : kind === '3d' ? 3 : 7
@@ -265,7 +267,11 @@ export function timelineBounds(
   const start = new Date(startMs)
   const end = new Date(Math.max(startMs + 1, endMs))
   const minutes = durationMinutes(start, end)
-  const pxPerMs = Math.max(0.000001, viewportWidth) / (densityDays(kind) * DAY_MS)
+  const days = densityDays(kind)
+  const pxPerMs = Math.max(
+    Math.max(0.000001, viewportWidth) / (days * DAY_MS),
+    MIN_DAY_WIDTH_PX[kind] / DAY_MS,
+  )
   return {
     start,
     end,
@@ -279,39 +285,27 @@ export function timelineBounds(
 
 export function buildDensityTicks(bounds: TimelineBounds, kind: DensityKind): TimelineTick[] {
   const stepHours = kind === '1d' ? 2 : kind === '3d' ? 6 : 24
-  const cursor = new Date(bounds.start)
-  if (kind === '7d') cursor.setHours(0, 0, 0, 0)
-  else cursor.setMinutes(0, 0, 0)
-  if (cursor.getTime() < bounds.start.getTime()) {
-    cursor.setTime(cursor.getTime() + stepHours * 3_600_000)
-  }
-
   const ticks: TimelineTick[] = []
-  while (cursor.getTime() <= bounds.end.getTime()) {
-    const offset = (cursor.getTime() - bounds.start.getTime()) * (bounds.pxPerMs ?? 0)
-    const weekday = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][cursor.getDay()]
-    const date = `${cursor.getMonth() + 1}/${cursor.getDate()}`
-    const time = `${String(cursor.getHours()).padStart(2, '0')}:00`
-    ticks.push({
-      at: cursor.toISOString(),
-      offset,
-      date,
-      time,
-      label: kind === '7d' ? `${date} ${weekday}` : time,
-    })
-    cursor.setTime(cursor.getTime() + stepHours * 3_600_000)
-  }
-  if (!ticks.length || ticks[0].offset > 1) {
-    const start = bounds.start
-    ticks.unshift({
-      at: start.toISOString(),
-      offset: 0,
-      date: `${start.getMonth() + 1}/${start.getDate()}`,
-      time: formatHourMinute(start),
-      label: kind === '7d'
-        ? `${start.getMonth() + 1}/${start.getDate()} ${['周日', '周一', '周二', '周三', '周四', '周五', '周六'][start.getDay()]}`
-        : formatHourMinute(start),
-    })
+  const day = dayStart(bounds.start)
+  while (day <= bounds.end) {
+    const date = `${day.getMonth() + 1}/${day.getDate()}`
+    const weekday = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][day.getDay()]
+    for (let hour = 0; hour < 24; hour += stepHours) {
+      const tick = new Date(day)
+      tick.setHours(hour, 0, 0, 0)
+      if (tick < bounds.start || tick > bounds.end || tick.getHours() !== hour) continue
+      const time = formatHourMinute(tick)
+      ticks.push({
+        at: tick.toISOString(),
+        offset: (tick.getTime() - bounds.start.getTime()) * (bounds.pxPerMs ?? 0),
+        date,
+        time,
+        label: kind === '7d' ? `${date} ${weekday}` : time,
+        midnight: hour === 0,
+      })
+    }
+    day.setDate(day.getDate() + 1)
+    day.setHours(0, 0, 0, 0)
   }
   return ticks
 }
@@ -340,6 +334,12 @@ export function sessionTimelinePosition(
     clippedEnd,
     live: !session.ended_at,
   }
+}
+
+export function timelineNowOffset(nowMs: number, bounds: TimelineBounds): number | null {
+  const scale = bounds.pxPerMs ?? (bounds.pxPerMinute / 60_000)
+  const offset = (nowMs - bounds.start.getTime()) * scale
+  return offset >= 0 && offset <= (bounds.end.getTime() - bounds.start.getTime()) * scale ? offset : null
 }
 
 export function expandTimelineRange(

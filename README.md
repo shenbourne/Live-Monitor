@@ -2,7 +2,7 @@
 
 在同一个看板关注哔哩哔哩、虎牙、斗鱼和抖音主播，查看开播状态与直播记录。通知渠道支持企业微信、飞书、钉钉、Telegram、通用 Webhook 和 SMTP。
 
-`1.3.2` 重排 Web 与微信小程序主播历史页，恢复概览页正在直播主播卡片并显示平台、标题和已播时长，同时保留 `1.3.1` 的甘特图时间轴能力。[浏览器扩展](browser-extension/README.md)和[微信小程序](miniprogram/README.md)可通过 `lmcfg://` 配置串互相导入及导出连接配置。
+`1.3.3` 将 Web 与微信小程序主播历史页的开播规律改为日历热力图，默认展示全部历史，跨天场次共用一条 24 小时轨道。概览页正在直播卡片可直达主播历史，甘特图突出每日午夜线，并将当前时间线延伸至表头。[浏览器扩展](browser-extension/README.md)和[微信小程序](miniprogram/README.md)可通过 `lmcfg://` 配置串互相导入及导出连接配置。
 
 抖音检测支持串行节流与访客 Cookie 维护。网页和小程序会标示检测受限的直播间，小程序支持更新或清空各平台 Cookie。
 
@@ -31,7 +31,7 @@ docker compose up -d
 
 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加仓库 Secrets。`DOCKERHUB_USERNAME` 填写 Docker Hub 用户名，`DOCKERHUB_TOKEN` 填写有镜像推送权限的 Docker Hub 访问令牌。
 
-推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.3.2`），测试通过后将 `1.3.2`、`1.3` 和 `latest` 推送到 Docker Hub。也可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。自动发版构建 `linux/amd64` 和 `linux/arm64` 两种架构。
+推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.3.3`），测试通过后将 `1.3.3` 和 `1.3` 推送到 Docker Hub。可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。发版同时构建 `linux/amd64` 和 `linux/arm64`。
 
 ## 飞牛 fnOS
 
@@ -47,7 +47,7 @@ sh scripts/build-fpk.sh
 
 在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。应用桌面图标在浏览器打开看板，状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-live-monitor-data` 中。
 
-fnOS 安装包固定使用已验证的多架构镜像 `shenbourne/live-monitor:1.3.2@sha256:2c9858d02088dfdcf6ca0c952dc7967ef74856d95c783c19987a1eea72b53c30`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
+fnOS 打包模板使用多架构镜像 `shenbourne/live-monitor:1.3.3`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
 
 ## 使用
 

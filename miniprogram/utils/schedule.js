@@ -60,6 +60,7 @@ function getTimeWindow(range = '24h', now = new Date()) {
 }
 
 const DAY_MS = 86400000
+const MIN_DAY_WIDTH_PX = { 1: 624, 3: 216, 7: 96 }
 
 function densityDays(range) {
   return range === '24h' || range === '1d' ? 1 : range === '3d' ? 3 : 7
@@ -76,35 +77,39 @@ function initialTimelineRange(range = '7d', now = new Date()) {
 
 function timelineMetrics(range, startMs, endMs, viewportWidth) {
   const days = densityDays(range)
-  const pxPerMs = Math.max(1, viewportWidth) / (days * DAY_MS)
-  const stepHours = days === 1 ? 2 : days === 3 ? 6 : 24
+  const pxPerMs = Math.max(
+    Math.max(1, viewportWidth) / (days * DAY_MS),
+    (MIN_DAY_WIDTH_PX[days] || 96) / DAY_MS
+  )
   return {
     startMs,
     endMs: Math.max(startMs + 1, endMs),
     pxPerMs,
-    timelineWidth: Math.max(1, endMs - startMs) * pxPerMs,
-    gridStep: stepHours * 3600000 * pxPerMs
+    timelineWidth: Math.max(1, endMs - startMs) * pxPerMs
   }
 }
 
-function buildDensityTicks(range, startMs, endMs, viewportWidth) {
-  const metrics = timelineMetrics(range, startMs, endMs, viewportWidth)
+function buildDensityTicks(range, startMs, endMs) {
   const stepHours = densityDays(range) === 1 ? 2 : densityDays(range) === 3 ? 6 : 24
-  const cursor = new Date(startMs)
-  if (stepHours === 24) cursor.setHours(0, 0, 0, 0)
-  else cursor.setMinutes(0, 0, 0)
-  if (cursor.getTime() < startMs) cursor.setTime(cursor.getTime() + stepHours * 3600000)
   const ticks = []
-  while (cursor.getTime() <= metrics.endMs) {
-    const date = `${cursor.getMonth() + 1}/${cursor.getDate()}`
-    const weekday = ['日', '一', '二', '三', '四', '五', '六'][cursor.getDay()]
-    ticks.push({
-      at: cursor.toISOString(),
-      left: (cursor.getTime() - startMs) / Math.max(1, endMs - startMs) * 100,
-      date,
-      label: densityDays(range) === 7 ? `${date} 周${weekday}` : `${String(cursor.getHours()).padStart(2, '0')}:00`
-    })
-    cursor.setTime(cursor.getTime() + stepHours * 3600000)
+  let day = startOfDay(new Date(startMs))
+  while (day.getTime() <= endMs) {
+    const date = `${day.getMonth() + 1}/${day.getDate()}`
+    const weekday = ['日', '一', '二', '三', '四', '五', '六'][day.getDay()]
+    for (let hour = 0; hour < 24; hour += stepHours) {
+      const tick = new Date(day)
+      tick.setHours(hour, 0, 0, 0)
+      const at = tick.getTime()
+      if (at < startMs || at > endMs || tick.getHours() !== hour) continue
+      ticks.push({
+        at: tick.toISOString(),
+        left: (at - startMs) / Math.max(1, endMs - startMs) * 100,
+        date,
+        label: stepHours === 24 ? `周${weekday}` : `${String(hour).padStart(2, '0')}:00`,
+        midnight: hour === 0
+      })
+    }
+    day = endOfDay(day)
   }
   return ticks
 }
@@ -114,6 +119,12 @@ function expandTimelineRange(startMs, endMs, direction, days, pxPerMs) {
   return direction === 'past'
     ? { startMs: startMs - addedMs, endMs, addedWidth: addedMs * pxPerMs }
     : { startMs, endMs: endMs + addedMs, addedWidth: 0 }
+}
+
+function timelineNowPosition(nowMs, startMs, endMs) {
+  return nowMs >= startMs && nowMs <= endMs && startMs < endMs
+    ? (nowMs - startMs) / (endMs - startMs) * 100
+    : null
 }
 
 function mergeSessions(existing = [], incoming = []) {
@@ -304,11 +315,12 @@ function sessionDurationSeconds(session, now = new Date()) {
 
 function historyRangeStart(range, now = new Date()) {
   if (range === 'all') return null
-  const days = range === '7d' ? 7 : 30
-  return new Date(asDate(now).getTime() - days * DAY_MS)
+  const start = startOfDay(now)
+  start.setDate(start.getDate() - (range === '7d' ? 6 : 29))
+  return start
 }
 
-function filterHistorySessions(sessions = [], range = '30d', now = new Date()) {
+function filterHistorySessions(sessions = [], range = 'all', now = new Date()) {
   const current = asDate(now) || new Date()
   const start = historyRangeStart(range, current)
   return (sessions || []).filter(session => {
@@ -316,35 +328,77 @@ function filterHistorySessions(sessions = [], range = '30d', now = new Date()) {
     if (!started) return false
     if (!start) return true
     const end = session.ended_at ? asDate(session.ended_at) : current
-    return Boolean(end && end >= start)
+    return Boolean(end && (end > start || started >= start))
   }).slice().sort((left, right) => new Date(right.started_at) - new Date(left.started_at))
 }
 
-function buildScheduleHeatmap(sessions = [], now = new Date()) {
-  const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0))
-  for (const session of sessions || []) {
+function buildScheduleHeatmap(sessions, range, now = new Date()) {
+  const today = startOfDay(now)
+  const rangeStart = historyRangeStart(range, now)
+  let first = rangeStart || today
+  const activity = new Map()
+  let maximum = 0
+  for (const session of sessions) {
     const started = asDate(session.started_at)
-    if (!started) continue
-    cells[(started.getDay() + 6) % 7][started.getHours()] += 1 + sessionDurationSeconds(session, now) / 3600
+    const ended = session.ended_at ? asDate(session.ended_at) : now
+    if (!started || !ended || started > now || ended < started) continue
+    const openingDay = startOfDay(started)
+    if (!rangeStart && openingDay < first) first = openingDay
+    const endMs = Math.min(ended.getTime(), now.getTime())
+    let day = rangeStart && openingDay < rangeStart ? rangeStart : openingDay
+    while (day.getTime() < endMs || day.getTime() === openingDay.getTime()) {
+      const next = endOfDay(day)
+      const hours = (Math.min(endMs, next.getTime()) - Math.max(started.getTime(), day.getTime())) / 3600000
+      const value = (activity.get(day.getTime()) || 0) + hours + Number(day.getTime() === openingDay.getTime())
+      activity.set(day.getTime(), value)
+      maximum = Math.max(maximum, value)
+      day = next
+    }
   }
-  const maximum = Math.max(0, ...cells.flat())
-  return cells.map(row => row.map(value => ({
-    value,
-    empty: value === 0,
-    opacity: value ? Math.min(1, 0.2 + value / maximum * 0.8) : 0
-  })))
+
+  const weeks = []
+  let day = startOfWeek(first)
+  while (day <= today) {
+    const key = dateKey(day)
+    let month = weeks.length === 0 ? `${first.getMonth() + 1}月` : ''
+    const cells = Array.from({ length: 7 }, () => {
+      const date = day
+      day = endOfDay(day)
+      const key = dateKey(date)
+      if (date < first || date > today) return { key, padding: true }
+      if (date.getDate() === 1) month = `${date.getMonth() + 1}月`
+      const value = activity.get(date.getTime()) || 0
+      return { key, value, opacity: value ? 0.2 + value / maximum * 0.8 : 1 }
+    })
+    weeks.push({ key, month, cells })
+  }
+  return weeks
 }
 
-function dayProgressStyle(session, now = new Date()) {
-  const start = asDate(session.started_at)
-  if (!start) return { left: '0%', width: '0%' }
-  const startMinutes = start.getHours() * 60 + start.getMinutes()
-  const durationMinutes = sessionDurationSeconds(session, now) / 60
-  const widthMinutes = Math.min(1440 - startMinutes, Math.max(4, Math.min(1440, durationMinutes)))
-  return {
-    left: (startMinutes / 1440 * 100).toFixed(3) + '%',
-    width: (widthMinutes / 1440 * 100).toFixed(3) + '%'
-  }
+function progressSegment(from, to) {
+  return { left: `${from.toFixed(3)}%`, width: `${(to - from).toFixed(3)}%` }
+}
+
+function dayProgressTrack(session, now = new Date()) {
+  const bounds = sessionBounds(session, now)
+  if (!bounds || bounds.end <= bounds.start) return { segments: [], label: '暂无有效直播时段' }
+
+  const { start, end } = bounds
+  const firstDay = startOfDay(start)
+  const nextDay = endOfDay(firstDay)
+  const lastDay = startOfDay(end)
+  const from = (start - firstDay) / (nextDay - firstDay) * 100
+  const to = end <= nextDay ? (end - firstDay) / (nextDay - firstDay) * 100 : (end - lastDay) / (endOfDay(lastDay) - lastDay) * 100
+
+  const segments = end <= nextDay
+    ? [progressSegment(from, to)]
+    : lastDay > nextDay || to >= from
+      ? [progressSegment(0, 100)]
+      : [progressSegment(from, 100), progressSegment(0, to)]
+  const dateTime = value => formatApiDateTime(value).slice(0, 19).replace('T', ' ')
+  const status = session.ended_at ? '' : '（直播中）'
+  const projection = end > nextDay ? '，跨日按每日时刻合并' : ''
+  return { segments, label: `24 小时直播时段${projection}：${dateTime(start)} 至 ${dateTime(end)}${status}` }
 }
 
 function historyStats(sessions = [], now = new Date()) {
@@ -411,12 +465,13 @@ module.exports = {
   filterHistorySessions,
   historyStats,
   buildScheduleHeatmap,
-  dayProgressStyle,
+  dayProgressTrack,
   overviewStats
   ,densityDays
   ,initialTimelineRange
   ,timelineMetrics
   ,buildDensityTicks
+  ,timelineNowPosition
   ,expandTimelineRange
   ,mergeSessions
 }

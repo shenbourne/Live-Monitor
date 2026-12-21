@@ -5,15 +5,17 @@
   <view wx:if="{{liveStreamers.length}}" class="live-section">
     <view class="section live-heading"><text class="live-dot"></text><text>正在直播</text><text class="badge">{{liveStreamers.length}}</text></view>
     <view class="live-grid">
-      <view wx:for="{{liveStreamers}}" wx:key="id" class="live-card action-button" role="button" hover-class="button-hover" data-id="{{item.id}}" bindtap="openLive">
-        <view class="live-cover" style="background:{{item.color}}">
+      <view wx:for="{{liveStreamers}}" wx:key="id" class="live-card">
+        <view class="live-cover" style="background:{{item.color}}" role="button" data-id="{{item.id}}" bindtap="openLive">
           <image wx:if="{{item.coverSrc}}" src="{{item.coverSrc}}" mode="aspectFill" data-id="{{item.id}}" data-kind="cover" binderror="imageError"/>
           <text wx:else>{{item.initial}}</text>
           <text class="live-pill">直播中 · {{item.metaLabel}}</text>
         </view>
-        <view class="live-body">
+        <view class="live-body" role="button" hover-class="button-hover" data-id="{{item.id}}" bindtap="openLive">
           <view class="live-name"><text class="platform-badge platform-{{item.platform}}">{{item.platformName}}</text><text>{{item.displayName}}</text></view>
+          <view wx:if="{{item.group_name}}" class="live-meta">{{item.group_name}}</view>
           <view class="live-title">{{item.title || '直播中'}}</view>
+          <view wx:if="{{item.category}}" class="live-meta">分区：{{item.category}}</view>
         </view>
       </view>
     </view>
@@ -30,8 +32,23 @@
   </view>
   <view wx:if="{{!lanes.length}}" class="empty">所选时间范围暂无开播记录</view>
   <view wx:else class="gantt">
-    <view class="gantt-head"><view class="lane-head">主播</view><scroll-view class="timeline-scroll" scroll-x="true" scroll-left="{{pendingScrollLeft}}" enhanced="true" show-scrollbar="false" bindscroll="onTimelineScroll"><view class="timeline-inner" style="width:{{timelineWidth}}px;--grid-step:{{gridStep}}px"><view class="tick-row"><view wx:for="{{ticks}}" wx:key="at" class="tick" style="left:{{item.left}}%"><text>{{item.date}}</text><text>{{item.label}}</text></view></view></view></scroll-view></view>
-    <view wx:for="{{lanes}}" wx:key="id" class="gantt-row"><view class="lane-name action-button" role="button" hover-class="button-hover" data-id="{{item.streamer_id}}" bindtap="openLane"><text class="lane-dot" style="background:{{item.color}}"></text><text>{{item.name}}</text></view><scroll-view class="timeline-scroll" scroll-x="true" scroll-left="{{pendingScrollLeft}}" enhanced="true" show-scrollbar="false" bindscroll="onTimelineScroll"><view class="timeline-inner" style="width:{{timelineWidth}}px;--grid-step:{{gridStep}}px"><view class="current-line" wx:if="{{currentPosition}}" style="left:{{currentPosition}}%"></view><view wx:for="{{item.sessions}}" wx:key="id" class="gantt-bar" style="{{item.style}}" data-id="{{item.id}}" bindtap="openDetail"><text>{{item.title || '开播'}}</text></view></view></scroll-view></view>
+    <view class="lane-labels">
+      <view class="gantt-head lane-head">主播</view>
+      <view wx:for="{{lanes}}" wx:key="streamer_id" class="gantt-row lane-name action-button" role="button" hover-class="button-hover" data-id="{{item.streamer_id}}" bindtap="openLane"><text class="lane-dot" style="background:{{item.color}}"></text><text>{{item.name}}</text></view>
+    </view>
+    <scroll-view class="timeline-scroll" scroll-x="true" scroll-left="{{pendingScrollLeft}}" enhanced="true" show-scrollbar="false" bindscroll="onTimelineScroll">
+      <view class="timeline-inner" style="width:{{timelineWidth}}px">
+        <view wx:for="{{ticks}}" wx:key="at" class="timeline-line {{item.midnight ? 'midnight' : ''}}" style="left:{{item.left}}%"></view>
+        <view class="current-line current-line-head" wx:if="{{currentPosition !== null}}" style="left:{{currentPosition}}%"></view>
+        <view class="gantt-head tick-row">
+          <view wx:for="{{ticks}}" wx:key="at" class="tick" style="left:{{item.left}}%"><text>{{item.date}}</text><text>{{item.label}}</text></view>
+        </view>
+        <view class="current-line" wx:if="{{currentPosition !== null}}" style="left:{{currentPosition}}%"></view>
+        <view wx:for="{{lanes}}" wx:key="streamer_id" class="gantt-row timeline-row">
+          <view wx:for="{{item.sessions}}" wx:key="id" class="gantt-bar" style="{{item.style}}" data-id="{{item.id}}" bindtap="openDetail"><text>{{item.title || '开播'}}</text></view>
+        </view>
+      </view>
+    </scroll-view>
   </view>
 </view>
 <view wx:if="{{selected}}" class="overlay" bindtap="closeDetail"><view class="detail-sheet" catchtap="noop"><view class="section">开播详情</view><view class="detail-name">{{selected.streamer_name || selected.room_id}} · {{selected.platformName}}</view><view class="detail-title">{{selected.title || '暂无标题'}}</view><view class="muted">{{selected.start}} → {{selected.end}} · {{selected.duration}}</view><view class="primary detail-button action-button" role="button" hover-class="button-hover" bindtap="openHistory">查看开播日历</view><view class="secondary detail-button action-button" role="button" hover-class="button-hover" bindtap="closeDetail">关闭</view></view></view>
