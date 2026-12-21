@@ -1,8 +1,8 @@
 appname=live-monitor
-version=1.3.0
+version=1.3.1
 display_name=直播监控
 desc=监控哔哩哔哩、虎牙、斗鱼和抖音直播状态，支持开播推送与历史查询。
-changelog=新增 Web 概览甘特图与主播历史日历，小程序补充紧凑双栏卡片、甘特图和五视图日历，支持直播记录范围查询与图片代理，并完善全局清零交互。
+changelog=新增 Web 与微信小程序甘特图的 1 天、3 天、7 天信息密度，支持时间轴向过去和未来无限滚动、边界增量加载及视口位置保持。
 platform=all
 source=thirdparty
 maintainer=shenbourne

@@ -2,7 +2,7 @@
 
 在同一个看板关注哔哩哔哩、虎牙、斗鱼和抖音主播，查看开播状态与直播记录。通知渠道支持企业微信、飞书、钉钉、Telegram、通用 Webhook 和 SMTP。
 
-`1.3.0` 新增 Web 概览页甘特图与主播五视图历史日历，支持按时间范围查询直播记录和图片代理；微信小程序补充紧凑双栏卡片、甘特图与五视图历史日历，并统一全局清零按钮交互。[浏览器扩展](browser-extension/README.md)和[微信小程序](miniprogram/README.md)可通过 `lmcfg://` 配置串互相导入及导出连接配置。
+`1.3.1` 新增 Web 与微信小程序甘特图的 1 天、3 天、7 天信息密度，并支持时间轴向过去和未来无限滚动、边界增量加载及视口位置保持。[浏览器扩展](browser-extension/README.md)和[微信小程序](miniprogram/README.md)可通过 `lmcfg://` 配置串互相导入及导出连接配置。
 
 抖音检测支持串行节流与访客 Cookie 维护。网页和小程序会标示检测受限的直播间，小程序支持更新或清空各平台 Cookie。
 
@@ -31,7 +31,7 @@ docker compose up -d
 
 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加仓库 Secrets。`DOCKERHUB_USERNAME` 填写 Docker Hub 用户名，`DOCKERHUB_TOKEN` 填写有镜像推送权限的 Docker Hub 访问令牌。
 
-推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.3.0`），测试通过后将 `1.3.0`、`1.3` 和 `latest` 推送到 Docker Hub。也可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。自动发版构建 `linux/amd64` 和 `linux/arm64` 两种架构。
+推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.3.1`），测试通过后将 `1.3.1`、`1.3` 和 `latest` 推送到 Docker Hub。也可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。自动发版构建 `linux/amd64` 和 `linux/arm64` 两种架构。
 
 ## 飞牛 fnOS
 
@@ -47,7 +47,7 @@ sh scripts/build-fpk.sh
 
 在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。应用桌面图标在浏览器打开看板，状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-live-monitor-data` 中。
 
-fnOS 安装包固定使用已验证的多架构镜像 `shenbourne/live-monitor:1.3.0@sha256:da6ba1244a847980ace8e215a99fe95dc69fc70b49448df637d804b6ad7414d0`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
+fnOS 安装包使用 `shenbourne/live-monitor:1.3.1` 多架构镜像，安装向导仅设置可选访问密码。Docker Hub 构建完成后，将最终 OCI index digest 同步到 `packaging/fnos/app/docker/docker-compose.yaml`。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
 
 ## 使用
 

@@ -16,7 +16,7 @@
 .lane-name { gap: 7rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lane-dot { flex: 0 0 12rpx; width: 12rpx; height: 12rpx; border-radius: 50%; }
 .timeline-scroll { flex: 1; min-width: 0; white-space: nowrap; }
-.timeline-inner { position: relative; height: 100%; min-height: 92rpx; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(100% / 24 - 1rpx), #f0f4f1 calc(100% / 24 - 1rpx), #f0f4f1 calc(100% / 24)); }
+.timeline-inner { position: relative; height: 100%; min-height: 92rpx; background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--grid-step) - 1rpx), #f0f4f1 calc(var(--grid-step) - 1rpx), #f0f4f1 var(--grid-step)); }
 .tick-row { position: relative; height: 92rpx; }
 .tick { position: absolute; top: 13rpx; display: flex; flex-direction: column; gap: 4rpx; color: #7f9188; font-size: 18rpx; transform: translateX(-50%); }
 .gantt-bar { position: absolute; top: 28rpx; height: 38rpx; overflow: hidden; padding: 0 10rpx; box-sizing: border-box; border-radius: 9rpx; color: #fff; font-size: 19rpx; line-height: 38rpx; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4rpx 10rpx rgba(18, 80, 60, .18); }

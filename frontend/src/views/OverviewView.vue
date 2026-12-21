@@ -16,15 +16,17 @@ import {
 import { workbench } from '../stores/workbench'
 import {
   parseIso,
-  formatDateOnly,
   formatHourMinute,
-  dayStart,
-  splitAcrossMidnight,
-  windowBounds,
-  buildGanttLanes,
-  type DaySegment,
-  type GanttLane,
-  type TimelineBounds,
+  type DensityKind,
+  densityDays,
+  initialTimelineRange,
+  timelineBounds,
+  buildDensityTicks,
+  sessionTimelinePosition,
+  expandTimelineRange,
+  mergeSessions,
+  scrollLeftForTime,
+  timeAtScrollLeft,
 } from '../utils/schedule'
 import PlatformBadge from '../components/PlatformBadge.vue'
 import StreamerModal from '../components/StreamerModal.vue'
@@ -43,17 +45,23 @@ const pending = ref<number>()
 const now = ref(Date.now())
 const sessionPlatform = ref<Platform | ''>('')
 const sessionStreamer = ref<number | ''>('')
-const windowKind = ref<'24h' | '3d' | '7d'>('7d')
 const showModal = ref(false)
 const editing = ref<Streamer>()
 const ganttScrollLeft = ref(0)
 const ganttBody = ref<HTMLDivElement>()
+const ganttViewportWidth = ref(window.innerWidth)
+const rangeStartMs = ref(Date.now())
+const rangeEndMs = ref(Date.now())
+const density = ref<DensityKind>('7d')
 const ganttDragging = ref(false)
 const dragStartX = ref(0)
 const dragStartScrollLeft = ref(0)
 let clock: number | undefined
 let timer: number | undefined
 let requestId = 0
+let resizeObserver: ResizeObserver | undefined
+let resizeFallback: (() => void) | undefined
+let suppressBoundaryCheck = false
 
 const liveStreamers = computed(() => streamers.value.filter(item => item.live_status === 'live'))
 const platformAlerts = computed(() =>
@@ -62,33 +70,29 @@ const platformAlerts = computed(() =>
     : [],
 )
 
-const bounds = computed(() => windowBounds(windowKind.value, new Date(now.value)))
-const boundsPlain = bounds
 const ganttLabelWidth = 220
-const timelineWidth = computed(() => bounds.value.minutes * bounds.value.pxPerMinute)
-const timeTicks = computed(() => {
-  const ticks: { offset: number; date: string; time: string }[] = []
-  for (let minute = 0; minute < bounds.value.minutes; minute += 60) {
-    const tick = new Date(bounds.value.start.getTime() + minute * 60_000)
-    ticks.push({
-      offset: minute * bounds.value.pxPerMinute,
-      date: `${tick.getMonth() + 1}/${tick.getDate()}`,
-      time: formatHourMinute(tick),
-    })
-  }
-  return ticks
-})
+const timelineViewportWidth = computed(() => Math.max(1, ganttViewportWidth.value - ganttLabelWidth))
+const bounds = computed(() => timelineBounds(rangeStartMs.value, rangeEndMs.value, density.value, timelineViewportWidth.value))
+const timelineWidth = computed(() => (rangeEndMs.value - rangeStartMs.value) * (bounds.value.pxPerMs ?? 0))
+const tickStepHours = computed(() => density.value === '1d' ? 2 : density.value === '3d' ? 6 : 24)
+const gridStepWidth = computed(() => (bounds.value.pxPerMs ?? 0) * tickStepHours.value * 3_600_000)
+const timeTicks = computed(() => buildDensityTicks(bounds.value, density.value).map(tick => ({
+  offset: tick.offset,
+  date: tick.date,
+  time: tick.time,
+})))
 
 const ganttLanes = computed(() => {
-  const lanes = buildGanttLanes(
-    sessions.value,
-    streamers.value.map(item => ({ id: item.id, nickname: item.nickname, alias: item.alias, room_id: item.room_id, platform: item.platform })),
-    bounds.value,
-    new Date(now.value),
-  )
-  const laneMap = new Map<number, GanttLane>()
-  for (const lane of lanes) laneMap.set(lane.streamerId, lane)
-  return streamers.value.map(item => laneMap.get(item.id) ?? { streamerId: item.id, streamerName: item.alias || item.nickname || item.room_id, platform: item.platform, segments: [], liveSegment: null })
+  return streamers.value.map(item => ({
+    streamerId: item.id,
+    streamerName: item.alias || item.nickname || item.room_id,
+    platform: item.platform,
+    sessions: sessions.value.filter(session =>
+      Number(session.streamer_id) === Number(item.id)
+      && (!sessionPlatform.value || session.platform === sessionPlatform.value)
+      && (!sessionStreamer.value || Number(session.streamer_id) === Number(sessionStreamer.value)),
+    ),
+  }))
 })
 
 const platformColor: Record<Platform, string> = {
@@ -133,27 +137,34 @@ async function loadOverview() {
   }
 }
 
-async function loadSessions() {
+async function loadSessions(
+  requestStartMs = bounds.value.start.getTime(),
+  requestEndMs = bounds.value.end.getTime(),
+  blocking = true,
+) {
   const current = ++requestId
-  sessionsLoading.value = true
+  if (blocking) sessionsLoading.value = true
   const params = new URLSearchParams()
   params.set('limit', '2000')
   params.set('offset', '0')
   if (sessionPlatform.value) params.set('platform', sessionPlatform.value)
   if (sessionStreamer.value) params.set('streamer_id', String(sessionStreamer.value))
-  params.set('start_at', bounds.value.start.toISOString())
-  params.set('end_at', bounds.value.end.toISOString())
+  params.set('start_at', new Date(requestStartMs).toISOString())
+  params.set('end_at', new Date(requestEndMs).toISOString())
   try {
     const response = await api<Session[]>(`/sessions?${params}`)
     if (current === requestId) {
-      sessions.value = response
-      centerGanttOnNow()
+      sessions.value = mergeSessions(sessions.value, response)
     }
   } catch (failure) {
     if (current === requestId) error.value = messageFrom(failure)
   } finally {
-    if (current === requestId) sessionsLoading.value = false
+    if (blocking && current === requestId) sessionsLoading.value = false
   }
+}
+
+function refreshSessions() {
+  void loadSessions()
 }
 
 async function refreshAll() {
@@ -172,16 +183,47 @@ async function refreshAll() {
 
 function jumpToday() {
   now.value = Date.now()
-  centerGanttOnNow()
+  const range = initialTimelineRange(density.value, new Date(now.value))
+  rangeStartMs.value = range.startMs
+  rangeEndMs.value = range.endMs
+  suppressBoundaryCheck = true
+  void loadSessions().then(() => centerGanttOnNow()).finally(() => {
+    suppressBoundaryCheck = false
+  })
 }
 
-function centerGanttOnNow() {
-  void nextTick(() => {
+async function setDensity(nextDensity: DensityKind) {
+  if (nextDensity === density.value) return
+  const anchor = ganttBody.value
+    ? timeAtScrollLeft(ganttBody.value.scrollLeft, bounds.value, ganttBody.value.clientWidth, ganttLabelWidth)
+    : now.value
+  density.value = nextDensity
+  suppressBoundaryCheck = true
+  try {
+    await nextTick()
     if (!ganttBody.value) return
-    const nowOffset = Math.max(0, Math.round((new Date(now.value).getTime() - bounds.value.start.getTime()) / 60000) * bounds.value.pxPerMinute)
-    ganttBody.value.scrollLeft = Math.max(0, ganttLabelWidth + nowOffset - ganttBody.value.clientWidth / 2)
+    const targetScrollLeft = scrollLeftForTime(anchor, bounds.value, ganttBody.value.clientWidth, ganttLabelWidth)
+    ganttBody.value.scrollLeft = targetScrollLeft
+    await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()))
+    if (!ganttBody.value) return
+    ganttBody.value.scrollLeft = targetScrollLeft
     ganttScrollLeft.value = ganttBody.value.scrollLeft
-  })
+  } finally {
+    suppressBoundaryCheck = false
+  }
+}
+
+async function centerGanttOnNow() {
+  await nextTick()
+  if (!ganttBody.value) return
+  ganttBody.value.scrollLeft = scrollLeftForTime(
+    now.value,
+    bounds.value,
+    ganttBody.value.clientWidth,
+    ganttLabelWidth,
+      0.8,
+  )
+  ganttScrollLeft.value = ganttBody.value.scrollLeft
 }
 
 function onWheel(event: WheelEvent) {
@@ -189,6 +231,39 @@ function onWheel(event: WheelEvent) {
     event.preventDefault()
     const container = event.currentTarget as HTMLElement | null
     if (container) container.scrollLeft += event.deltaY
+  }
+  void checkScrollBoundaries(event.currentTarget as HTMLElement | null)
+}
+
+let expanding = false
+
+async function checkScrollBoundaries(container: HTMLElement | null) {
+  if (!container || expanding || suppressBoundaryCheck) return
+  const nearLeft = container.scrollLeft < 80
+  const nearRight = container.scrollWidth - container.clientWidth - container.scrollLeft < 80
+  if (!nearLeft && !nearRight) return
+
+  expanding = true
+  const direction = nearLeft ? 'past' : 'future'
+  const addedDays = Math.max(densityDays(density.value) * 2, 7)
+  const scale = bounds.value.pxPerMs ?? 0
+  const oldStartMs = rangeStartMs.value
+  const oldEndMs = rangeEndMs.value
+  const expansion = expandTimelineRange(rangeStartMs.value, rangeEndMs.value, direction, addedDays, scale)
+  const oldScrollLeft = container.scrollLeft
+  if (direction === 'past') rangeStartMs.value = expansion.startMs
+  else rangeEndMs.value = expansion.endMs
+  try {
+    await loadSessions(
+      direction === 'past' ? expansion.startMs : oldEndMs,
+      direction === 'past' ? oldStartMs : expansion.endMs,
+      false,
+    )
+    await nextTick()
+    if (direction === 'past') container.scrollLeft = oldScrollLeft + expansion.addedWidth
+    ganttScrollLeft.value = container.scrollLeft
+  } finally {
+    expanding = false
   }
 }
 
@@ -204,6 +279,7 @@ function onGanttMouseDown(event: MouseEvent) {
 function onGanttMouseMove(event: MouseEvent) {
   if (!ganttDragging.value || !ganttBody.value) return
   ganttBody.value.scrollLeft = dragStartScrollLeft.value - (event.clientX - dragStartX.value)
+  void checkScrollBoundaries(ganttBody.value)
 }
 
 function onGanttMouseUp() {
@@ -212,32 +288,20 @@ function onGanttMouseUp() {
   document.removeEventListener('mouseup', onGanttMouseUp)
 }
 
-function segmentStyle(segment: DaySegment): Record<string, string> {
-  const start = parseIso(segment.session.started_at)
-  if (!start) return {}
-  const segmentDay = parseIso(`${segment.date}T00:00:00`)
-  if (!segmentDay) return {}
-  const offsetMinutes = Math.round((segmentDay.getTime() - bounds.value.start.getTime()) / 60000) + segment.startMinute
-  const heightMinutes = segment.endMinute - segment.startMinute
+function sessionStyle(session: Session): Record<string, string> {
+  const position = sessionTimelinePosition(session, bounds.value, new Date(now.value))
+  if (!position || position.width <= 0) return { display: 'none' }
   return {
-    left: `${offsetMinutes * bounds.value.pxPerMinute}px`,
-    width: `${Math.max(heightMinutes * bounds.value.pxPerMinute, 12)}px`,
-    background: platformColor[segment.session.platform as Platform] || '#64748b',
+    left: `${position.left}px`,
+    width: `${position.width}px`,
+    background: platformColor[session.platform] || '#64748b',
   }
 }
 
-function liveSegmentStyle(segment: DaySegment): Record<string, string> {
-  const start = parseIso(segment.session.started_at)
-  if (!start) return {}
-  const segmentDay = parseIso(`${segment.date}T00:00:00`)
-  if (!segmentDay) return {}
-  const offsetMinutes = Math.round((segmentDay.getTime() - bounds.value.start.getTime()) / 60000) + segment.startMinute
-  const widthMinutes = Math.max(0, segment.endMinute - segment.startMinute)
-  return {
-    left: `${offsetMinutes * bounds.value.pxPerMinute}px`,
-    width: `${Math.max(widthMinutes * bounds.value.pxPerMinute, 12)}px`,
-    background: platformColor[segment.session.platform as Platform] || '#64748b',
-  }
+function onGanttScroll(event: Event) {
+  const target = event.currentTarget as HTMLElement
+  ganttScrollLeft.value = target.scrollLeft
+  void checkScrollBoundaries(target)
 }
 
 async function openEditor(streamer?: Streamer) {
@@ -267,7 +331,7 @@ async function change(item: Streamer, action: 'toggle' | 'check' | 'delete') {
   }
 }
 
-watch([sessionPlatform, sessionStreamer, windowKind], () => { void loadSessions() })
+watch([sessionPlatform, sessionStreamer], () => { void loadSessions() })
 watch(() => workbench.refreshAllTick, () => { void refreshAll() })
 
 function openStreamerHistoryListener(event: Event) {
@@ -279,9 +343,42 @@ function openStreamerHistoryListener(event: Event) {
 
 onMounted(() => {
   window.addEventListener('live-monitor:open-streamer-history', openStreamerHistoryListener)
+  const initialRange = initialTimelineRange(density.value, new Date(now.value))
+  rangeStartMs.value = initialRange.startMs
+  rangeEndMs.value = initialRange.endMs
+  const observeGantt = () => {
+    const element = ganttBody.value
+    if (!element) return
+    const updateViewportWidth = () => {
+      const width = element.clientWidth
+      if (width > 0) ganttViewportWidth.value = width
+    }
+    updateViewportWidth()
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver?.disconnect()
+      resizeObserver = new ResizeObserver(entries => {
+        const width = entries[0]?.contentRect.width || element.clientWidth
+        if (width > 0) ganttViewportWidth.value = width
+      })
+      resizeObserver.observe(element)
+    } else {
+      resizeFallback = updateViewportWidth
+      window.addEventListener('resize', resizeFallback, { passive: true })
+    }
+  }
   void loadOverview()
-  void loadSessions()
-  timer = window.setInterval(() => { void loadOverview(); void loadSessions() }, 30_000)
+  suppressBoundaryCheck = true
+  void loadSessions().then(async () => {
+    await nextTick()
+    observeGantt()
+    await centerGanttOnNow()
+  }).finally(() => {
+    suppressBoundaryCheck = false
+  })
+  timer = window.setInterval(() => {
+    void loadOverview()
+    void loadSessions(undefined, undefined, false)
+  }, 30_000)
   clock = window.setInterval(() => { now.value = Date.now() }, 1000)
 })
 
@@ -290,6 +387,8 @@ onUnmounted(() => {
   onGanttMouseUp()
   window.clearInterval(timer)
   window.clearInterval(clock)
+  resizeObserver?.disconnect()
+  if (resizeFallback) window.removeEventListener('resize', resizeFallback)
 })
 </script>
 
@@ -415,15 +514,15 @@ onUnmounted(() => {
               {{ item.alias || item.nickname || item.room_id }}
             </option>
           </select>
-          <div class="segmented">
-            <button type="button" :class="{ active: windowKind === '24h' }" @click="windowKind = '24h'">24 小时</button>
-            <button type="button" :class="{ active: windowKind === '3d' }" @click="windowKind = '3d'">3 天</button>
-            <button type="button" :class="{ active: windowKind === '7d' }" @click="windowKind = '7d'">7 天</button>
+          <div class="segmented" aria-label="时间轴密度">
+            <button type="button" :class="{ active: density === '1d' }" @click="setDensity('1d')">密度 1 天/屏</button>
+            <button type="button" :class="{ active: density === '3d' }" @click="setDensity('3d')">密度 3 天/屏</button>
+            <button type="button" :class="{ active: density === '7d' }" @click="setDensity('7d')">密度 7 天/屏</button>
           </div>
           <button type="button" class="btn sm" @click="jumpToday">
             <VsIcon name="monitor" :size="12" /> <span>回到现在</span>
           </button>
-          <button type="button" class="btn sm" :disabled="sessionsLoading" @click="loadSessions">
+          <button type="button" class="btn sm" :disabled="sessionsLoading" @click="refreshSessions">
             <VsIcon name="refresh" :size="12" />
             <span>刷新</span>
           </button>
@@ -445,6 +544,7 @@ onUnmounted(() => {
           @mousemove="onGanttMouseMove"
           @mouseup="onGanttMouseUp"
           @mouseleave="onGanttMouseUp"
+          @scroll="onGanttScroll"
         >
           <div class="gantt-surface" :style="{ '--timeline-width': `${timelineWidth}px` }">
             <div class="gantt-lane-header">
@@ -457,10 +557,10 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="gantt-body">
-              <div class="gantt-track" :style="{ width: `${timelineWidth}px` }">
+                <div class="gantt-track" :style="{ width: `${timelineWidth}px`, '--grid-step': `${gridStepWidth}px` }">
                 <div
                   class="now-line"
-                  :style="{ left: `${ganttLabelWidth + Math.max(0, Math.round((new Date(now).getTime() - bounds.start.getTime()) / 60000) * bounds.pxPerMinute)}px` }"
+                  :style="{ left: `${Math.max(0, Math.round((new Date(now).getTime() - bounds.start.getTime()) / 60000) * bounds.pxPerMinute)}px` }"
                 />
               </div>
               <div v-for="lane in ganttLanes" :key="lane.streamerId" class="gantt-lane">
@@ -471,24 +571,16 @@ onUnmounted(() => {
                   </div>
                   <div class="lane-track" :style="{ width: `${timelineWidth}px` }">
                   <div
-                    v-for="segment in lane.segments"
-                    :key="segment.session.id + '-' + segment.date"
+                    v-for="session in lane.sessions"
+                    :key="session.id"
                     class="gantt-block"
-                    :style="segmentStyle(segment)"
-                    @click="openDetail(segment.session, $event)"
+                    :class="{ 'live-block': !session.ended_at }"
+                    :style="sessionStyle(session)"
+                    @click="openDetail(session, $event)"
                   >
-                    <span class="block-time">{{ formatHourMinute(parseIso(segment.session.started_at) || new Date()) }}</span>
-                    <span class="block-title">{{ segment.session.title || '—' }}</span>
-                  </div>
-                  <div
-                    v-if="lane.liveSegment && lane.liveSegment.date === formatDateOnly(new Date(now))"
-                    class="gantt-block live-block"
-                    :style="liveSegmentStyle(lane.liveSegment)"
-                    @click="openDetail(lane.liveSegment.session, $event)"
-                  >
-                    <span class="block-time">{{ formatHourMinute(parseIso(lane.liveSegment.session.started_at) || new Date()) }}</span>
-                    <span class="block-title">{{ lane.liveSegment.session.title || '—' }}</span>
-                    <span class="block-live">直播中</span>
+                    <span class="block-time">{{ formatHourMinute(parseIso(session.started_at) || new Date()) }}</span>
+                    <span class="block-title">{{ session.title || '—' }}</span>
+                    <span v-if="!session.ended_at" class="block-live">直播中</span>
                   </div>
                 </div>
                   </div>
@@ -602,7 +694,7 @@ onUnmounted(() => {
   left: 220px;
   pointer-events: none;
   z-index: 1;
-  background-image: repeating-linear-gradient(to right, transparent 0, transparent 119px, var(--border-subtle) 120px);
+  background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--grid-step) - 1px), var(--border-subtle) calc(var(--grid-step) - 1px), var(--border-subtle) var(--grid-step));
 }
 .now-line {
   position: absolute;

@@ -41,6 +41,70 @@ function getTimeWindow(range = '24h', now = new Date()) {
   return { range, start, end, startAt: start.toISOString(), endAt: end.toISOString(), hours }
 }
 
+const DAY_MS = 86400000
+
+function densityDays(range) {
+  return range === '24h' || range === '1d' ? 1 : range === '3d' ? 3 : 7
+}
+
+function initialTimelineRange(range = '7d', now = new Date()) {
+  const days = densityDays(range)
+  const current = asDate(now).getTime()
+  return {
+    startMs: current - Math.max(days * 3, 7) * DAY_MS,
+    endMs: current + Math.max(days * 1.5, 3) * DAY_MS
+  }
+}
+
+function timelineMetrics(range, startMs, endMs, viewportWidth) {
+  const days = densityDays(range)
+  const pxPerMs = Math.max(1, viewportWidth) / (days * DAY_MS)
+  const stepHours = days === 1 ? 2 : days === 3 ? 6 : 24
+  return {
+    startMs,
+    endMs: Math.max(startMs + 1, endMs),
+    pxPerMs,
+    timelineWidth: Math.max(1, endMs - startMs) * pxPerMs,
+    gridStep: stepHours * 3600000 * pxPerMs
+  }
+}
+
+function buildDensityTicks(range, startMs, endMs, viewportWidth) {
+  const metrics = timelineMetrics(range, startMs, endMs, viewportWidth)
+  const stepHours = densityDays(range) === 1 ? 2 : densityDays(range) === 3 ? 6 : 24
+  const cursor = new Date(startMs)
+  if (stepHours === 24) cursor.setHours(0, 0, 0, 0)
+  else cursor.setMinutes(0, 0, 0)
+  if (cursor.getTime() < startMs) cursor.setTime(cursor.getTime() + stepHours * 3600000)
+  const ticks = []
+  while (cursor.getTime() <= metrics.endMs) {
+    const date = `${cursor.getMonth() + 1}/${cursor.getDate()}`
+    const weekday = ['日', '一', '二', '三', '四', '五', '六'][cursor.getDay()]
+    ticks.push({
+      at: cursor.toISOString(),
+      left: (cursor.getTime() - startMs) / Math.max(1, endMs - startMs) * 100,
+      date,
+      label: densityDays(range) === 7 ? `${date} 周${weekday}` : `${String(cursor.getHours()).padStart(2, '0')}:00`
+    })
+    cursor.setTime(cursor.getTime() + stepHours * 3600000)
+  }
+  return ticks
+}
+
+function expandTimelineRange(startMs, endMs, direction, days, pxPerMs) {
+  const addedMs = Math.max(1, days) * DAY_MS
+  return direction === 'past'
+    ? { startMs: startMs - addedMs, endMs, addedWidth: addedMs * pxPerMs }
+    : { startMs, endMs: endMs + addedMs, addedWidth: 0 }
+}
+
+function mergeSessions(existing = [], incoming = []) {
+  const merged = new Map()
+  existing.forEach(item => merged.set(String(item.id), item))
+  incoming.forEach(item => merged.set(String(item.id), { ...(merged.get(String(item.id)) || {}), ...item }))
+  return Array.from(merged.values()).sort((left, right) => new Date(right.started_at) - new Date(left.started_at))
+}
+
 const calculateTimeWindow = getTimeWindow
 
 function sessionBounds(session, now = new Date()) {
@@ -260,4 +324,10 @@ module.exports = {
   buildMonthGrid,
   aggregateDaily,
   overviewStats
+  ,densityDays
+  ,initialTimelineRange
+  ,timelineMetrics
+  ,buildDensityTicks
+  ,expandTimelineRange
+  ,mergeSessions
 }

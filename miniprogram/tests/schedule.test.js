@@ -52,3 +52,46 @@ test('overview statistics report duration and distributions', () => {
   assert.equal(stats.hourDistribution[10], 1)
   assert.equal(stats.weekdayDistribution.reduce((a, b) => a + b, 0), 2)
 })
+
+test('density metrics make one visible screen exactly one, three or seven days', () => {
+  const viewport = 700
+  for (const [range, days] of [['1d', 1], ['3d', 3], ['7d', 7]]) {
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const initial = schedule.initialTimelineRange(range, new Date(now))
+    const metrics = schedule.timelineMetrics(range, initial.startMs, initial.endMs, viewport)
+    assert.ok(Math.abs(days * 86400000 * metrics.pxPerMs - viewport) < 1e-9)
+    assert.equal(schedule.densityDays(range), days)
+  }
+})
+
+test('density ticks adapt from hours to days', () => {
+  const initial = schedule.initialTimelineRange('7d', new Date('2026-12-20T12:00:00Z'))
+  const ticks = schedule.buildDensityTicks('7d', initial.startMs, initial.endMs, 700)
+  assert.ok(ticks.length >= 8)
+  assert.match(ticks[0].label, /周/)
+  const compact = schedule.buildDensityTicks('1d', initial.startMs, initial.startMs + 86400000, 700)
+  assert.ok(compact.length >= 10)
+  assert.match(compact[0].label, /:/)
+})
+
+test('past expansion compensates scroll width and future expansion keeps scroll', () => {
+  const initial = schedule.initialTimelineRange('3d', new Date('2026-12-20T12:00:00Z'))
+  const metrics = schedule.timelineMetrics('3d', initial.startMs, initial.endMs, 700)
+  const past = schedule.expandTimelineRange(metrics.startMs, metrics.endMs, 'past', 7, metrics.pxPerMs)
+  const future = schedule.expandTimelineRange(metrics.startMs, metrics.endMs, 'future', 7, metrics.pxPerMs)
+  assert.equal(past.endMs, initial.endMs)
+  assert.equal(past.addedWidth, 7 * 86400000 * metrics.pxPerMs)
+  assert.equal(future.startMs, initial.startMs)
+  assert.equal(future.addedWidth, 0)
+})
+
+test('history merge is idempotent and keeps the newest row by id', () => {
+  const first = [{ id: 1, started_at: '2026-12-19T00:00:00Z', title: 'old' }]
+  const merged = schedule.mergeSessions(first, [
+    { id: 1, started_at: '2026-12-19T00:00:00Z', title: 'new' },
+    { id: 2, started_at: '2026-12-18T00:00:00Z', title: 'other' }
+  ])
+  assert.equal(merged.length, 2)
+  assert.equal(merged.find(item => item.id === 1).title, 'new')
+  assert.equal(schedule.mergeSessions(merged, merged).length, 2)
+})

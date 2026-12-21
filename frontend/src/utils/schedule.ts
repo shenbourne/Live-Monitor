@@ -24,6 +24,9 @@ export interface TimelineBounds {
   end: Date
   minutes: number
   pxPerMinute: number
+  densityDays?: number
+  viewportWidth?: number
+  pxPerMs?: number
 }
 
 export interface GanttLane {
@@ -207,4 +210,185 @@ export function monthDays(year: number, month: number): Date[] {
     days.push(day)
   }
   return days
+}
+export type DensityKind = '1d' | '3d' | '7d'
+
+export interface TimelineTick {
+  at: string
+  offset: number
+  date: string
+  time: string
+  label: string
+}
+
+export interface TimelinePosition {
+  left: number
+  width: number
+  start: Date
+  end: Date
+  clippedStart: Date
+  clippedEnd: Date
+  live: boolean
+}
+
+export interface TimelineExpansion {
+  startMs: number
+  endMs: number
+  addedWidth: number
+}
+
+const DAY_MS = 86_400_000
+
+export function densityDays(kind: DensityKind | '24h' | '3d' | '7d'): number {
+  return kind === '1d' || kind === '24h' ? 1 : kind === '3d' ? 3 : 7
+}
+
+export function densityLabel(kind: DensityKind): string {
+  return `${densityDays(kind)}天/屏`
+}
+
+export function initialTimelineRange(kind: DensityKind, now = new Date()): { startMs: number; endMs: number } {
+  const days = densityDays(kind)
+  const current = now.getTime()
+  return {
+    startMs: current - Math.max(days * 3, 7) * DAY_MS,
+    endMs: current + Math.max(days * 1.5, 3) * DAY_MS,
+  }
+}
+
+export function timelineBounds(
+  startMs: number,
+  endMs: number,
+  kind: DensityKind,
+  viewportWidth: number,
+): TimelineBounds {
+  const start = new Date(startMs)
+  const end = new Date(Math.max(startMs + 1, endMs))
+  const minutes = durationMinutes(start, end)
+  const pxPerMs = Math.max(0.000001, viewportWidth) / (densityDays(kind) * DAY_MS)
+  return {
+    start,
+    end,
+    minutes,
+    pxPerMinute: pxPerMs * 60_000,
+    densityDays: densityDays(kind),
+    viewportWidth,
+    pxPerMs,
+  }
+}
+
+export function buildDensityTicks(bounds: TimelineBounds, kind: DensityKind): TimelineTick[] {
+  const stepHours = kind === '1d' ? 2 : kind === '3d' ? 6 : 24
+  const cursor = new Date(bounds.start)
+  if (kind === '7d') cursor.setHours(0, 0, 0, 0)
+  else cursor.setMinutes(0, 0, 0)
+  if (cursor.getTime() < bounds.start.getTime()) {
+    cursor.setTime(cursor.getTime() + stepHours * 3_600_000)
+  }
+
+  const ticks: TimelineTick[] = []
+  while (cursor.getTime() <= bounds.end.getTime()) {
+    const offset = (cursor.getTime() - bounds.start.getTime()) * (bounds.pxPerMs ?? 0)
+    const weekday = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][cursor.getDay()]
+    const date = `${cursor.getMonth() + 1}/${cursor.getDate()}`
+    const time = `${String(cursor.getHours()).padStart(2, '0')}:00`
+    ticks.push({
+      at: cursor.toISOString(),
+      offset,
+      date,
+      time,
+      label: kind === '7d' ? `${date} ${weekday}` : time,
+    })
+    cursor.setTime(cursor.getTime() + stepHours * 3_600_000)
+  }
+  if (!ticks.length || ticks[0].offset > 1) {
+    const start = bounds.start
+    ticks.unshift({
+      at: start.toISOString(),
+      offset: 0,
+      date: `${start.getMonth() + 1}/${start.getDate()}`,
+      time: formatHourMinute(start),
+      label: kind === '7d'
+        ? `${start.getMonth() + 1}/${start.getDate()} ${['周日', '周一', '周二', '周三', '周四', '周五', '周六'][start.getDay()]}`
+        : formatHourMinute(start),
+    })
+  }
+  return ticks
+}
+
+export function sessionTimelinePosition(
+  session: Pick<SessionRow, 'started_at' | 'ended_at'>,
+  bounds: TimelineBounds,
+  now = new Date(),
+  minimumWidth = 12,
+): TimelinePosition | null {
+  const start = parseIso(session.started_at)
+  if (!start) return null
+  const end = session.ended_at ? parseIso(session.ended_at) : now
+  if (!end) return null
+  const clippedStart = new Date(Math.max(start.getTime(), bounds.start.getTime()))
+  const clippedEnd = new Date(Math.min(end.getTime(), bounds.end.getTime()))
+  const scale = bounds.pxPerMs ?? (bounds.pxPerMinute / 60_000)
+  const left = Math.max(0, (clippedStart.getTime() - bounds.start.getTime()) * scale)
+  const rawWidth = Math.max(0, (clippedEnd.getTime() - clippedStart.getTime()) * scale)
+  return {
+    left,
+    width: rawWidth > 0 ? Math.max(rawWidth, minimumWidth) : 0,
+    start,
+    end,
+    clippedStart,
+    clippedEnd,
+    live: !session.ended_at,
+  }
+}
+
+export function expandTimelineRange(
+  startMs: number,
+  endMs: number,
+  direction: 'past' | 'future',
+  days: number,
+  pxPerMs: number,
+): TimelineExpansion {
+  const addedMs = Math.max(1, days) * DAY_MS
+  const addedWidth = addedMs * pxPerMs
+  return direction === 'past'
+    ? { startMs: startMs - addedMs, endMs, addedWidth }
+    : { startMs, endMs: endMs + addedMs, addedWidth: 0 }
+}
+
+export function mergeSessions<T extends { id: number | string; started_at: string }>(existing: T[], incoming: T[]): T[] {
+  const merged = new Map<string, T>()
+  for (const row of existing) merged.set(String(row.id), row)
+  for (const row of incoming) {
+    const key = String(row.id)
+    merged.set(key, { ...(merged.get(key) || {}), ...row })
+  }
+  return Array.from(merged.values()).sort(
+    (left, right) => new Date(right.started_at).getTime() - new Date(left.started_at).getTime(),
+  )
+}
+
+export function scrollLeftForTime(
+  timeMs: number,
+  bounds: TimelineBounds,
+  viewportWidth: number,
+  labelWidth: number,
+  visibleRatio = 0.5,
+): number {
+  const scale = bounds.pxPerMs ?? (bounds.pxPerMinute / 60_000)
+  const offset = Math.max(0, (timeMs - bounds.start.getTime()) * scale)
+  const timelineViewportWidth = Math.max(1, viewportWidth - labelWidth)
+  return Math.max(0, offset - timelineViewportWidth * visibleRatio)
+}
+
+export function timeAtScrollLeft(
+  scrollLeft: number,
+  bounds: TimelineBounds,
+  viewportWidth: number,
+  labelWidth: number,
+  visibleRatio = 0.5,
+): number {
+  const scale = bounds.pxPerMs ?? (bounds.pxPerMinute / 60_000)
+  const timelineViewportWidth = Math.max(1, viewportWidth - labelWidth)
+  return bounds.start.getTime() + Math.max(0, scrollLeft + timelineViewportWidth * visibleRatio) / scale
 }
