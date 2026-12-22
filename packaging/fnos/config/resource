@@ -2,7 +2,7 @@
   "docker-project": {
     "projects": [
       {
-        "name": "live-monitor",
+        "name": "com.shenb.livemonitor",
         "path": "docker"
       }
     ]

@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { api, messageFrom } from '../api/client'
-import { channelTypes, eventNames, showDate, type Channel, type Delivery } from '../types'
+import { computed, onMounted, ref, watch } from 'vue'
+import { api, apiWithHeaders, messageFrom } from '../api/client'
+import {
+  channelTypes, eventNames, platformShort, showDate,
+  type Channel, type Delivery, type EventType, type Streamer,
+} from '../types'
+import {
+  hasLogFilters, logCountLabel, logFilterQuery, parseLogTotal, type LogFilters,
+} from '../utils/channels'
 import ChannelModal from '../components/ChannelModal.vue'
 import VsIcon from '../components/VsIcon.vue'
 
 const channels = ref<Channel[]>([])
+const streamers = ref<Streamer[]>([])
 const logs = ref<Delivery[]>([])
+const logsTotal = ref(0)
 const error = ref('')
 const result = ref('')
 const editing = ref<Channel>()
@@ -15,25 +23,95 @@ const pending = ref<number>()
 const loading = ref(true)
 const offset = ref(0)
 const limit = 50
+const filterChannel = ref('')
+const filterEvent = ref('')
+const filterStatus = ref('')
+const filterStreamer = ref('')
+const logFilters = computed<LogFilters>(() => ({
+  channelId: filterChannel.value,
+  eventType: filterEvent.value,
+  status: filterStatus.value,
+  streamerId: filterStreamer.value,
+}))
+const filteredLogs = computed(() => hasLogFilters(logFilters.value))
+const eventFilterOptions = (Object.keys(eventNames) as EventType[]).map(value => ({
+  value,
+  label: eventNames[value],
+}))
+let logsRequest = 0
+
+function streamerFilterLabel(streamer: Streamer) {
+  return `${platformShort[streamer.platform]} · ${streamer.alias || streamer.nickname || streamer.room_id}`
+}
 
 async function loadLogs() {
+  const requestId = ++logsRequest
   try {
-    logs.value = await api<Delivery[]>(`/notification-logs?limit=${limit}&offset=${offset.value}`)
+    const { data, headers } = await apiWithHeaders<Delivery[]>(
+      logFilterQuery(logFilters.value, limit, offset.value),
+    )
+    if (requestId !== logsRequest) return
+    logs.value = data
+    logsTotal.value = parseLogTotal(headers.get('X-Total-Count'), data.length)
   } catch (failure) {
+    if (requestId !== logsRequest) return
     error.value = messageFrom(failure)
   }
 }
 
+function resetMissingLogFilters() {
+  let changed = false
+  if (filterChannel.value && !channels.value.some(item => String(item.id) === filterChannel.value)) {
+    filterChannel.value = ''
+    changed = true
+  }
+  if (filterStreamer.value && !streamers.value.some(item => String(item.id) === filterStreamer.value)) {
+    filterStreamer.value = ''
+    changed = true
+  }
+  return changed
+}
+
 async function load() {
   try {
-    channels.value = await api<Channel[]>('/channels')
-    await loadLogs()
+    const [channelRows, streamerRows] = await Promise.all([
+      api<Channel[]>('/channels'),
+      api<Streamer[]>('/streamers'),
+    ])
+    channels.value = channelRows
+    streamers.value = streamerRows
+    if (!resetMissingLogFilters()) await loadLogs()
   } catch (failure) {
     error.value = messageFrom(failure)
   } finally {
     loading.value = false
   }
 }
+
+function refreshLogs() {
+  offset.value = 0
+  void loadLogs()
+}
+
+function clearLogFilters() {
+  filterChannel.value = ''
+  filterEvent.value = ''
+  filterStatus.value = ''
+  filterStreamer.value = ''
+  offset.value = 0
+}
+
+function changeLogPage(delta: number) {
+  const next = offset.value + delta
+  if (next < 0) return
+  offset.value = next
+  void loadLogs()
+}
+
+watch([filterChannel, filterEvent, filterStatus, filterStreamer], () => {
+  offset.value = 0
+  void loadLogs()
+})
 
 function edit(channel?: Channel) {
   editing.value = channel
@@ -95,7 +173,7 @@ onMounted(load)
     <div v-else-if="!channels.length" class="empty-state">
       <VsIcon name="bell" :size="24" />
       <h2>还没有配置通知渠道</h2>
-      <p class="hint">支持企业微信、飞书、钉钉、Telegram Bot、通用 Webhook 与 SMTP 邮件。</p>
+      <p class="hint">支持企业微信、企业微信应用消息、飞书、钉钉、Telegram Bot、KOOK、通用 Webhook 与 SMTP 邮件。</p>
       <button type="button" class="btn primary" @click="edit()">
         <VsIcon name="plus" :size="13" />
         <span>添加第一个渠道</span>
@@ -128,8 +206,18 @@ onMounted(load)
             <VsIcon name="edit" :size="12" />
             <span>编辑</span>
           </button>
-          <button type="button" class="btn ghost sm" :disabled="pending === channel.id" @click="apply(channel, 'toggle')">
-            {{ channel.enabled ? '停用' : '启用' }}
+          <button
+            type="button"
+            role="switch"
+            class="jb-switch"
+            :class="{ on: channel.enabled }"
+            :aria-checked="channel.enabled"
+            :aria-label="channel.enabled ? '停用渠道：' + channel.name : '启用渠道：' + channel.name"
+            :title="channel.enabled ? '已启用（点击停用）' : '已停用（点击启用）'"
+            :disabled="pending === channel.id"
+            @click="apply(channel, 'toggle')"
+          >
+            <span class="jb-switch-thumb" />
           </button>
           <button type="button" class="btn ghost sm danger" :disabled="pending === channel.id" @click="apply(channel, 'delete')">
             删除
@@ -142,10 +230,56 @@ onMounted(load)
     <div class="panel">
       <div class="panel-header">
         <h2><VsIcon name="history" :size="15" />推送投递日志</h2>
-        <button type="button" class="btn sm" @click="offset = 0; loadLogs()">
+        <button type="button" class="btn sm" @click="refreshLogs">
           <VsIcon name="refresh" :size="12" />
           <span>刷新日志</span>
         </button>
+      </div>
+      <div class="log-filter-bar" role="group" aria-label="筛选投递日志">
+        <label class="log-filter-field">
+          <span>渠道</span>
+          <select v-model="filterChannel">
+            <option value="">全部渠道</option>
+            <option v-for="channel in channels" :key="channel.id" :value="String(channel.id)">
+              {{ channel.name }}
+            </option>
+          </select>
+        </label>
+        <label class="log-filter-field">
+          <span>事件</span>
+          <select v-model="filterEvent">
+            <option value="">全部事件</option>
+            <option v-for="option in eventFilterOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="log-filter-field">
+          <span>结果</span>
+          <select v-model="filterStatus">
+            <option value="">全部结果</option>
+            <option value="success">成功</option>
+            <option value="failed">失败</option>
+          </select>
+        </label>
+        <label class="log-filter-field">
+          <span>主播</span>
+          <select v-model="filterStreamer">
+            <option value="">全部主播</option>
+            <option v-for="streamer in streamers" :key="streamer.id" :value="String(streamer.id)">
+              {{ streamerFilterLabel(streamer) }}
+            </option>
+          </select>
+        </label>
+        <div class="log-filter-actions">
+          <span class="log-filter-count mono" role="status" aria-live="polite">
+            {{ logCountLabel(logs.length, logsTotal, filteredLogs) }}
+          </span>
+          <button type="button" class="btn ghost sm" :disabled="!filteredLogs" @click="clearLogFilters">
+            <VsIcon name="close" :size="11" />
+            <span>清除筛选</span>
+          </button>
+        </div>
       </div>
       <div class="table-wrap">
         <table class="vs-table">
@@ -175,16 +309,23 @@ onMounted(load)
               <td class="hint">{{ log.error_message || '—' }}</td>
             </tr>
             <tr v-if="!logs.length">
-              <td colspan="7" class="table-empty">当前没有投递日志</td>
+              <td colspan="7" class="table-empty">
+                {{ filteredLogs ? '没有符合条件的投递记录' : '当前没有投递日志' }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <div v-if="offset || logs.length === limit" class="row-inline" style="justify-content: flex-end">
-      <button type="button" class="btn sm" :disabled="!offset" @click="offset -= limit; loadLogs()">上一页</button>
-      <button type="button" class="btn sm" :disabled="logs.length < limit" @click="offset += limit; loadLogs()">下一页</button>
+    <div v-if="logsTotal > limit || offset > 0" class="row-inline" style="justify-content: flex-end">
+      <button type="button" class="btn sm" :disabled="!offset" @click="changeLogPage(-limit)">上一页</button>
+      <button
+        type="button"
+        class="btn sm"
+        :disabled="offset + logs.length >= logsTotal"
+        @click="changeLogPage(limit)"
+      >下一页</button>
     </div>
 
     <ChannelModal v-if="modal" :channel="editing" @close="modal = false" @saved="modal = false; load()" />

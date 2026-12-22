@@ -17,13 +17,13 @@ case "$stage" in
 esac
 trap 'rm -rf -- "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
-cp -R -- "$root/packaging/fnos" "$stage/live-monitor"
-chmod 755 "$stage"/live-monitor/cmd/*
+cp -R -- "$root/packaging/fnos" "$stage/com.shenb.livemonitor"
+chmod 755 "$stage"/com.shenb.livemonitor/cmd/*
 (
-    cd -- "$stage/live-monitor"
+    cd -- "$stage/com.shenb.livemonitor"
     fnpack build "$@"
 )
-set -- "$stage"/live-monitor/*.fpk "$stage"/*.fpk
+set -- "$stage"/com.shenb.livemonitor/*.fpk "$stage"/*.fpk
 found=0
 for package do
     if [ -f "$package" ]; then

@@ -35,7 +35,7 @@ if (-not $stage.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCas
 }
 
 try {
-    $source = Join-Path $stage 'live-monitor'
+    $source = Join-Path $stage 'com.shenb.livemonitor'
     Copy-Item -LiteralPath (Join-Path $root 'packaging/fnos') -Destination $source -Recurse
     $packArgs = @('build')
     if ($NoSign -and $supportsNoSign) { $packArgs += '--nosign' }

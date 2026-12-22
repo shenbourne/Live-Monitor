@@ -35,6 +35,14 @@ export type IconName =
   | 'live'
   | 'terminal'
   | 'filter'
+  | 'wecom'
+  | 'wecom-app'
+  | 'feishu'
+  | 'dingtalk'
+  | 'telegram'
+  | 'kook'
+  | 'webhook'
+  | 'smtp'
 
 withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 16 })
 </script>
@@ -176,6 +184,42 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 16 })
     </template>
     <template v-else-if="name === 'filter'">
       <path d="M2.2 3.2h11.6L9.4 8.2v4.1l-2.8 1.2V8.2L2.2 3.2Z" />
+    </template>
+    <template v-else-if="name === 'wecom'">
+      <path d="M6.3 3.2c-2.3 0-4.1 1.6-4.1 3.6 0 1 .4 1.8 1.2 2.4l-.4 1.6 1.8-.8c.5.1.9.2 1.5.2 2.3 0 4.1-1.6 4.1-3.6S8.6 3.2 6.3 3.2Z" />
+      <path d="M9.8 6.4c2.2 0 4 1.5 4 3.4 0 .9-.4 1.7-1.1 2.3l.4 1.5-1.7-.8c-.5.2-1 .2-1.6.2-2.2 0-4-1.5-4-3.3" />
+    </template>
+    <template v-else-if="name === 'wecom-app'">
+      <rect x="2.3" y="2.8" width="11.4" height="10.4" rx="2.1" />
+      <path d="M4.9 6h6.2M4.9 8.6h3.8" />
+      <circle cx="11.1" cy="10.2" r="1.15" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'feishu'">
+      <path d="M13.2 2.9c-3-.5-6 .6-7.8 2.9-1.3 1.6-1.7 3.6-1.3 5.7 2-.2 3.9-1.1 5.3-2.9 1.3-1.6 2.5-3.7 3.8-5.7Z" />
+      <path d="M3.7 12.2 9.8 6.1M6.5 9.2h3.4M8 7.7V5.1" />
+    </template>
+    <template v-else-if="name === 'dingtalk'">
+      <path d="M9.4 1.9 3.8 8.6h3.8l-.9 5.5 5.9-7.5H8.4l1-4.7Z" />
+    </template>
+    <template v-else-if="name === 'telegram'">
+      <path d="M13.8 2.5 2.2 7l4.1 1.4 1.4 4.2 2.1-2.8 2.8 2 1.2-9.3Z" />
+      <path d="m6.3 8.4 7.5-5.9" />
+    </template>
+    <template v-else-if="name === 'kook'">
+      <path d="M3.2 9.3V8a4.8 4.8 0 0 1 9.6 0v1.3" />
+      <rect x="2.1" y="8.8" width="2.9" height="4.2" rx="1.2" />
+      <rect x="11" y="8.8" width="2.9" height="4.2" rx="1.2" />
+      <path d="M11.2 12.4c-.8.8-1.9 1.1-3.2 1.1" />
+    </template>
+    <template v-else-if="name === 'webhook'">
+      <circle cx="4" cy="4" r="1.7" />
+      <circle cx="12" cy="4" r="1.7" />
+      <circle cx="8" cy="12" r="1.7" />
+      <path d="M5.7 4h4.6M4.4 5.7c0 2.4.9 4.5 3.6 5.1M11.6 5.7c0 2.4-.9 4.5-3.6 5.1" />
+    </template>
+    <template v-else-if="name === 'smtp'">
+      <rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6" />
+      <path d="m2.9 4.6 5.1 4 5.1-4" />
     </template>
   </svg>
 </template>

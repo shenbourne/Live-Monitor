@@ -28,7 +28,7 @@ async function login() {
       <div class="login-head">
         <img class="brand-mark" src="/favicon.svg" alt="" aria-hidden="true">
         <div>
-          <h1>登录直播开播通知</h1>
+          <h1>登录直播监控</h1>
           <p class="hint">输入访问密码以管理直播间与通知渠道</p>
         </div>
       </div>

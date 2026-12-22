@@ -14,8 +14,8 @@ export interface StreamerInput {
 }
 
 export const channelTypes = {
-  wecom: '企业微信', feishu: '飞书', dingtalk: '钉钉',
-  telegram: 'Telegram', webhook: '通用 Webhook', smtp: 'SMTP 邮件',
+  wecom: '企业微信', wecom_app: '企业微信应用消息', feishu: '飞书', dingtalk: '钉钉',
+  telegram: 'Telegram', kook: 'KOOK', webhook: '通用 Webhook', smtp: 'SMTP 邮件',
 } as const
 export type ChannelType = keyof typeof channelTypes
 
@@ -90,7 +90,9 @@ export interface Channel {
 
 export interface Delivery {
   id: number
+  channel_id?: number | null
   channel_name: string
+  streamer_id?: number | null
   streamer_name: string | null
   event_type: EventType
   status: 'success' | 'failed'

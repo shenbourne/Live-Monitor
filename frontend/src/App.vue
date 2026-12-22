@@ -88,7 +88,7 @@ onUnmounted(() => {
           <RouterLink class="brand-link" to="/rooms">
             <img class="brand-mark" src="/favicon.svg" alt="" aria-hidden="true">
             <span class="brand-copy">
-              <strong>直播开播通知</strong>
+              <strong>直播监控</strong>
               <small>B站 · 抖音 · 斗鱼 · 虎牙</small>
             </span>
           </RouterLink>

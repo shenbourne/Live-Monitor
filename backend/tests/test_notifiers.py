@@ -9,10 +9,12 @@ import pytest
 
 from app.crypto import SecretBox
 from app.db import Database
-from app.models import EventType, Platform, utc_now
-from app.notifiers.base import NotificationEvent
-from app.notifiers.dispatcher import NotificationDispatcher, store_config
+from app.models import ChannelType, EventType, Platform, utc_now
+from app.notifiers.base import DeliveryError, NotificationEvent, message_lines
+from app.notifiers.dispatcher import NOTIFIERS, NotificationDispatcher, store_config
+from app.notifiers.kook import KookNotifier
 from app.notifiers.smtp import SmtpNotifier
+from app.notifiers.wecom_app import WecomAppNotifier
 
 
 @pytest.fixture
@@ -141,3 +143,441 @@ async def test_routing(tmp_path, event):
             "event_type": EventType.MONITOR_ALERT, "alert_scope": "platform", "streamer_id": streamer_id,
         }))
         assert paths == ["/one", "/two"]
+
+
+@pytest.mark.parametrize(("token", "base", "expected_url"), [
+    ("mock-kook-token", None, "https://www.kookapp.cn/api/v3/message/create"),
+    ("Bot mock-kook-token", "https://proxy.example.invalid/kook/api/v3/",
+     "https://proxy.example.invalid/kook/api/v3/message/create"),
+    ("bot   mock-kook-token", None, "https://www.kookapp.cn/api/v3/message/create"),
+    ("Bot Bot mock-kook-token", "https://proxy.example.invalid/kook/api/v3",
+     "https://proxy.example.invalid/kook/api/v3/message/create"),
+])
+async def test_kook_payload_and_bot_prefix(tmp_path, event, token, base, expected_url):
+    db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
+    await db.init()
+    config = {"bot_token": token, "channel_id": "channel-123"}
+    if base:
+        config["api_base_url"] = base
+    await add_channel(db, box, "kook", config)
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"code": 0, "message": "success"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        results = await NotificationDispatcher(db, box, client).dispatch(event)
+    assert len(results) == 1 and results[0].success and results[0].attempts == 1
+    request, = requests
+    assert request.method == "POST" and str(request.url) == expected_url
+    assert request.headers["authorization"] == "Bot mock-kook-token"
+    assert json.loads(request.content) == {
+        "type": 9,
+        "target_id": "channel-123",
+        "content": "\n".join(message_lines(event)),
+    }
+
+
+@pytest.mark.parametrize(("response", "message"), [
+    (httpx.Response(200, json={"code": 1, "message": "denied"}), "通知服务拒绝了请求，请检查渠道配置"),
+    (httpx.Response(200, json={"code": False}), "通知服务拒绝了请求，请检查渠道配置"),
+    (httpx.Response(200, json=[]), "通知服务返回了无法识别的结果"),
+    (httpx.Response(200, text="not-json"), "通知服务返回了无法识别的结果"),
+    (httpx.Response(302, headers={"Location": "https://example.invalid/redirect"}), "通知服务返回 HTTP 302"),
+])
+async def test_kook_delivery_errors(event, response, message):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return response
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(DeliveryError, match=f"^{message}$"):
+            await KookNotifier().send(
+                client, {"bot_token": "Bot mock-kook-token", "channel_id": "channel-123"}, event,
+            )
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("config", [
+    {"bot_token": "", "channel_id": "channel-123"},
+    {"bot_token": "Bot ", "channel_id": "channel-123"},
+    {"bot_token": "bad token", "channel_id": "channel-123"},
+    {"bot_token": "Bot\nmock-token", "channel_id": "channel-123"},
+    {"bot_token": "mock-kook-token", "channel_id": "   "},
+    {"bot_token": "mock-kook-token", "channel_id": "123 456"},
+    {"bot_token": "mock-kook-token", "channel_id": "channel-123", "api_base_url": "file:///etc/passwd"},
+])
+async def test_kook_rejects_invalid_local_config(event, config):
+    def fail(request):
+        pytest.fail("invalid KOOK config must not issue a network request")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fail)) as client:
+        with pytest.raises(DeliveryError, match="KOOK API 地址、Bot Token 或频道 ID 无效"):
+            await KookNotifier().send(client, config, event)
+
+
+async def test_kook_redirect_is_not_followed(tmp_path, event):
+    async def sleep(delay):
+        return None
+
+    db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
+    await db.init()
+    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "channel-123"})
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "https://redirect.example.invalid/next"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result, = await NotificationDispatcher(db, box, client, sleep_fn=sleep).dispatch(event)
+    assert result.success is False and result.attempts == 3
+    assert result.error_message == "通知服务返回 HTTP 302"
+    assert seen == ["https://www.kookapp.cn/api/v3/message/create"] * 3
+    logs = await db.fetchall("SELECT * FROM notification_logs ORDER BY id")
+    assert [log["error_message"] for log in logs] == ["通知服务返回 HTTP 302"] * 3
+    assert "mock-kook-token" not in json.dumps(logs)
+
+
+async def test_kook_timeout_maps_to_existing_delivery_error(tmp_path, event):
+    async def sleep(delay):
+        return None
+
+    db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
+    await db.init()
+    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "channel-123"})
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        raise httpx.ReadTimeout("timeout", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result, = await NotificationDispatcher(db, box, client, sleep_fn=sleep).dispatch(event)
+    assert result.success is False and result.attempts == 3
+    assert result.error_message == "通知服务连接超时"
+    assert seen == ["https://www.kookapp.cn/api/v3/message/create"] * 3
+    logs = await db.fetchall("SELECT * FROM notification_logs ORDER BY id")
+    assert [log["error_message"] for log in logs] == ["通知服务连接超时"] * 3
+    assert "mock-kook-token" not in json.dumps(logs)
+
+
+WECOM_APP_CONFIG = {
+    "corp_id": "ww-test-corp",
+    "agent_id": 1000002,
+    "secret": "mock-wecom-app-secret",
+    "user_id": "alice|bob",
+}
+
+
+@pytest.mark.parametrize(("base", "expected_get", "expected_send"), [
+    (None, "https://qyapi.weixin.qq.com/cgi-bin/gettoken",
+     "https://qyapi.weixin.qq.com/cgi-bin/message/send"),
+    ("https://proxy.example.invalid/wecom/api/", "https://proxy.example.invalid/wecom/api/cgi-bin/gettoken",
+     "https://proxy.example.invalid/wecom/api/cgi-bin/message/send"),
+    ("https://proxy.example.invalid/wecom/api", "https://proxy.example.invalid/wecom/api/cgi-bin/gettoken",
+     "https://proxy.example.invalid/wecom/api/cgi-bin/message/send"),
+    ("https://proxy.example.invalid/", "https://proxy.example.invalid/cgi-bin/gettoken",
+     "https://proxy.example.invalid/cgi-bin/message/send"),
+    ("http://proxy.example.invalid:8080/prefix/", "http://proxy.example.invalid:8080/prefix/cgi-bin/gettoken",
+     "http://proxy.example.invalid:8080/prefix/cgi-bin/message/send"),
+])
+async def test_wecom_app_payload_and_proxy_url(event, base, expected_get, expected_send):
+    config = {**WECOM_APP_CONFIG}
+    if base is not None:
+        config["api_base_url"] = base
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200,
+            })
+        return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await WecomAppNotifier().send(client, config, event)
+    assert [request.method for request in requests] == ["GET", "POST"]
+    get, post = requests
+    assert str(get.url).split("?")[0] == expected_get
+    assert str(post.url).split("?")[0] == expected_send
+    assert "//" not in get.url.path and "//" not in post.url.path
+    assert get.url.params["corpid"] == "ww-test-corp"
+    assert get.url.params["corpsecret"] == "mock-wecom-app-secret"
+    assert post.url.params["access_token"] == "mock-wecom-access-token"
+    assert json.loads(post.content) == {
+        "touser": "alice|bob",
+        "agentid": 1000002,
+        "msgtype": "text",
+        "text": {"content": "\n".join(message_lines(event))},
+    }
+    content = json.loads(post.content)["text"]["content"]
+    assert event.title in content and event.room_url in content
+
+
+async def test_wecom_app_accepts_all_and_numeric_string_agent(event):
+    bodies = []
+
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200,
+            })
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"errcode": 0})
+
+    config = {**WECOM_APP_CONFIG, "agent_id": "1000003", "user_id": " @all ", "api_base_url": ""}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await WecomAppNotifier().send(client, config, event)
+    assert bodies == [{
+        "touser": "@all",
+        "agentid": 1000003,
+        "msgtype": "text",
+        "text": {"content": "\n".join(message_lines(event))},
+    }]
+
+
+async def test_wecom_app_caches_token_and_refreshes_before_expiry(event):
+    now = [1000.0]
+    notifier = WecomAppNotifier(clock=lambda: now[0])
+    token_calls = 0
+
+    def handler(request):
+        nonlocal token_calls
+        if request.method == "GET":
+            token_calls += 1
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": f"mock-token-{token_calls}", "expires_in": 7200,
+            })
+        return httpx.Response(200, json={"errcode": 0})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        assert token_calls == 1
+        now[0] += 6800
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        assert token_calls == 1
+        now[0] += 200
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        assert token_calls == 2
+
+
+async def test_wecom_app_token_cache_is_isolated_by_config(event):
+    notifier = WecomAppNotifier(clock=lambda: 1000.0)
+    token_calls = 0
+
+    def handler(request):
+        nonlocal token_calls
+        if request.method == "GET":
+            token_calls += 1
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": f"mock-token-{token_calls}", "expires_in": 7200,
+            })
+        return httpx.Response(200, json={"errcode": 0})
+
+    configs = [
+        WECOM_APP_CONFIG,
+        {**WECOM_APP_CONFIG, "corp_id": "ww-other-corp"},
+        {**WECOM_APP_CONFIG, "agent_id": 1000003},
+        {**WECOM_APP_CONFIG, "api_base_url": "https://proxy.example.invalid/a/"},
+        {**WECOM_APP_CONFIG, "secret": "mock-other-wecom-secret"},
+    ]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for config in configs:
+            await notifier.send(client, config, event)
+        assert token_calls == len(configs)
+        await notifier.send(client, {**WECOM_APP_CONFIG, "api_base_url": "https://proxy.example.invalid/a"}, event)
+        assert token_calls == len(configs)
+
+
+@pytest.mark.parametrize("token_errcode", [40014, 42001])
+async def test_wecom_app_invalidates_cached_token_and_retries_once(event, token_errcode):
+    notifier = WecomAppNotifier(clock=lambda: 1000.0)
+    token_calls = 0
+    sent_tokens = []
+    token_one_uses = 0
+
+    def handler(request):
+        nonlocal token_calls, token_one_uses
+        if request.method == "GET":
+            token_calls += 1
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": f"mock-token-{token_calls}", "expires_in": 7200,
+            })
+        token = request.url.params["access_token"]
+        sent_tokens.append(token)
+        if token == "mock-token-1":
+            token_one_uses += 1
+            if token_one_uses == 2:
+                return httpx.Response(200, json={"errcode": token_errcode, "errmsg": "token expired"})
+        return httpx.Response(200, json={"errcode": 0})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        assert token_calls == 1 and sent_tokens == ["mock-token-1"]
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        assert token_calls == 2 and sent_tokens == ["mock-token-1", "mock-token-1", "mock-token-2"]
+        await notifier.send(client, WECOM_APP_CONFIG, event)
+        assert token_calls == 2 and sent_tokens == [
+            "mock-token-1", "mock-token-1", "mock-token-2", "mock-token-2",
+        ]
+
+
+async def test_wecom_app_gives_up_after_one_token_retry(event):
+    notifier = WecomAppNotifier(clock=lambda: 1000.0)
+    token_calls = 0
+    sent_tokens = []
+
+    def handler(request):
+        nonlocal token_calls
+        if request.method == "GET":
+            token_calls += 1
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": f"mock-token-{token_calls}", "expires_in": 7200,
+            })
+        sent_tokens.append(request.url.params["access_token"])
+        return httpx.Response(200, json={"errcode": 40014, "errmsg": "invalid token"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for _ in range(2):
+            with pytest.raises(DeliveryError, match="^通知服务拒绝了请求，请检查渠道配置$"):
+                await notifier.send(client, WECOM_APP_CONFIG, event)
+    assert token_calls == 4
+    assert sent_tokens == ["mock-token-1", "mock-token-2", "mock-token-3", "mock-token-4"]
+
+
+@pytest.mark.parametrize(("responses", "message", "expected_calls"), [
+    ([httpx.Response(500, text="mock-wecom-app-secret mock-wecom-access-token")],
+     "通知服务返回 HTTP 500", 1),
+    ([httpx.Response(200, text="not-json")], "通知服务返回了无法识别的结果", 1),
+    ([httpx.Response(200, json=[])], "通知服务返回了无法识别的结果", 1),
+    ([httpx.Response(200, json={"errcode": 40001, "errmsg": "mock-wecom-app-secret"})],
+     "通知服务拒绝了请求，请检查渠道配置", 1),
+    ([httpx.Response(200, json={"errcode": False})], "通知服务返回了无法识别的结果", 1),
+    ([httpx.Response(200, json={"errcode": 0})], "通知服务返回了无法识别的结果", 1),
+    ([httpx.Response(200, json={"errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200}),
+      httpx.Response(500, text="mock-wecom-app-secret mock-wecom-access-token")],
+     "通知服务返回 HTTP 500", 2),
+    ([httpx.Response(200, json={"errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200}),
+      httpx.Response(200, text="not-json")],
+     "通知服务返回了无法识别的结果", 2),
+    ([httpx.Response(200, json={"errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200}),
+      httpx.Response(200, json=[])],
+     "通知服务返回了无法识别的结果", 2),
+    ([httpx.Response(200, json={"errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200}),
+      httpx.Response(200, json={"errcode": 93000, "errmsg": "mock-wecom-app-secret mock-wecom-access-token"})],
+     "通知服务拒绝了请求，请检查渠道配置", 2),
+])
+async def test_wecom_app_delivery_errors(event, responses, message, expected_calls):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return responses[len(calls) - 1]
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(DeliveryError) as caught:
+            await WecomAppNotifier().send(client, WECOM_APP_CONFIG, event)
+    assert str(caught.value) == message
+    assert len(calls) == expected_calls
+    assert "mock-wecom-app-secret" not in str(caught.value)
+    assert "mock-wecom-access-token" not in str(caught.value)
+
+
+@pytest.mark.parametrize("fail_on", ["gettoken", "send"])
+async def test_wecom_app_redirect_is_not_followed(event, fail_on):
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path))
+        if request.method == "GET":
+            if fail_on == "gettoken":
+                return httpx.Response(302, headers={"Location": "https://redirect.example.invalid/token"})
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": "mock-wecom-access-token", "expires_in": 7200,
+            })
+        return httpx.Response(302, headers={"Location": "https://redirect.example.invalid/send"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+        with pytest.raises(DeliveryError, match="^通知服务返回 HTTP 302$"):
+            await WecomAppNotifier().send(client, WECOM_APP_CONFIG, event)
+    assert seen == (
+        [("GET", "/cgi-bin/gettoken")] if fail_on == "gettoken"
+        else [("GET", "/cgi-bin/gettoken"), ("POST", "/cgi-bin/message/send")]
+    )
+
+
+@pytest.mark.parametrize("overrides", [
+    {"corp_id": ""},
+    {"corp_id": "   "},
+    {"corp_id": "ww test"},
+    {"corp_id": 123},
+    {"agent_id": 0},
+    {"agent_id": -1},
+    {"agent_id": True},
+    {"agent_id": "abc"},
+    {"agent_id": 1.5},
+    {"secret": ""},
+    {"secret": "   "},
+    {"secret": "bad\nsecret"},
+    {"user_id": ""},
+    {"user_id": "alice||bob"},
+    {"user_id": "alice bob"},
+    {"user_id": "@all|alice"},
+    {"user_id": 123},
+    {"api_base_url": "file:///etc/passwd"},
+    {"api_base_url": "ftp://proxy.example.invalid/api"},
+    {"api_base_url": "https://"},
+    {"api_base_url": "https://user:" + "x" + "@proxy.example.invalid"},
+    {"api_base_url": "https://proxy.example.invalid/api with space"},
+])
+async def test_wecom_app_rejects_invalid_local_config(event, overrides):
+    def fail(request):
+        pytest.fail("invalid WeCom app config must not issue a network request")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fail)) as client:
+        with pytest.raises(
+            DeliveryError, match="^企业微信应用 CorpID、AgentID、Secret、接收成员或代理地址无效$",
+        ):
+            await WecomAppNotifier().send(client, {**WECOM_APP_CONFIG, **overrides}, event)
+
+
+async def test_wecom_app_timeout_maps_to_existing_delivery_error(tmp_path, event):
+    async def sleep(delay):
+        return None
+
+    db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
+    await db.init()
+    await add_channel(db, box, "wecom_app", {
+        "corp_id": "ww-timeout-corp", "agent_id": 1000009, "secret": "mock-wecom-timeout-secret",
+        "user_id": "alice", "api_base_url": "https://proxy.example.invalid/wecom/",
+    })
+    NOTIFIERS[ChannelType.WECOM_APP].clear_cache()
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if request.method == "GET":
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": "mock-timeout-access-token", "expires_in": 7200,
+            })
+        raise httpx.ReadTimeout("timeout", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result, = await NotificationDispatcher(db, box, client, sleep_fn=sleep).dispatch(event)
+    assert result.success is False and result.attempts == 3
+    assert result.error_message == "通知服务连接超时"
+    assert seen == [
+        "/wecom/cgi-bin/gettoken", "/wecom/cgi-bin/message/send",
+        "/wecom/cgi-bin/message/send", "/wecom/cgi-bin/message/send",
+    ]
+    logs = await db.fetchall("SELECT * FROM notification_logs ORDER BY id")
+    assert [log["error_message"] for log in logs] == ["通知服务连接超时"] * 3
+    serialized = json.dumps(logs) + (result.error_message or "")
+    assert "mock-wecom-timeout-secret" not in serialized
+    assert "mock-timeout-access-token" not in serialized

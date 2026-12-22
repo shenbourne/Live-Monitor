@@ -8,7 +8,8 @@ from app.adapters.base import FetchResult
 from app.config import AppConfig
 from app.db import Database, set_setting
 from app.main import create_app
-from app.models import FetchOutcome
+from app.models import ChannelType, FetchOutcome
+from app.notifiers.dispatcher import NOTIFIERS
 
 
 @pytest.fixture
@@ -78,8 +79,13 @@ async def test_streamer_and_channel_crud_and_rejected_urls(app, client):
     ("webhook", {"webhook_url": "https://example.invalid/private-token"}, "webhook_url"),
     ("feishu", {"webhook_url": "https://example.invalid/hook", "secret": "feishu-signing-secret"}, "secret"),
     ("telegram", {"bot_token": "1:mock-secret-token", "chat_id": "123"}, "bot_token"),
+    ("kook", {"bot_token": "Bot mock-kook-token", "channel_id": "123456"}, "bot_token"),
     ("smtp", {"host": "example.invalid", "from_address": "sender@example.invalid",
               "recipients": "to@example.invalid", "password": "secret-smtp-password"}, "password"),
+    ("wecom_app", {
+        "corp_id": "ww-secret-mask-corp", "agent_id": 1000002,
+        "secret": "wecom-app-mask-secret-value", "user_id": "alice|bob",
+    }, "secret"),
 ])
 async def test_secret_mask_and_preserve(app, client, kind, config, secret_field):
     response = await client.post("/api/v1/channels", json={"name": kind, "type": kind, "config": config})
@@ -93,6 +99,221 @@ async def test_secret_mask_and_preserve(app, client, kind, config, secret_field)
         response = await client.put(f"/api/v1/channels/{identifier}", json={"config": {secret_field: sentinel}})
         assert response.status_code == 200
         assert (await app.state.db.fetchone(sql, (identifier,)))["config"] == stored
+
+
+async def test_kook_channel_validation_and_secret_preservation(app, client, monkeypatch):
+    invalid_configs = [
+        {},
+        {"bot_token": "mock-kook-token"},
+        {"channel_id": "123456"},
+        {"bot_token": "Bot ", "channel_id": "123456"},
+        {"bot_token": "bad token", "channel_id": "123456"},
+        {"bot_token": "mock-kook-token", "channel_id": "   "},
+        {"bot_token": "mock-kook-token", "channel_id": "123\n456"},
+        {"bot_token": "mock-kook-token", "channel_id": 123456},
+        {"bot_token": "mock-kook-token", "channel_id": "123456", "api_base_url": "ftp://example.invalid/api/v3"},
+        {"bot_token": "mock-kook-token", "channel_id": "123456", "webhook_url": "https://example.invalid/hook"},
+    ]
+    for config in invalid_configs:
+        response = await client.post("/api/v1/channels", json={"name": "KOOK", "type": "kook", "config": config})
+        assert response.status_code == 400, config
+    assert (await client.get("/api/v1/channels")).json() == []
+
+    response = await client.post("/api/v1/channels", json={
+        "name": "KOOK", "type": "kook", "config": {
+            "bot_token": "Bot mock-kook-token", "channel_id": "123456",
+            "api_base_url": "https://proxy.example.invalid/api/v3/",
+        },
+    })
+    assert response.status_code == 201
+    channel = response.json()
+    identifier = channel["id"]
+    assert channel["config"]["channel_id"] == "123456"
+    assert channel["config"]["bot_token"].startswith("已配置")
+    assert channel["config"]["api_base_url"].startswith("已配置")
+    assert "mock-kook-token" not in response.text and "proxy.example.invalid" not in response.text
+    sql = "SELECT config FROM notification_channels WHERE id=?"
+    stored = (await app.state.db.fetchone(sql, (identifier,)))["config"]
+    assert "mock-kook-token" not in stored and "proxy.example.invalid" not in stored
+
+    response = await client.put(f"/api/v1/channels/{identifier}", json={"config": {
+        "bot_token": channel["config"]["bot_token"], "channel_id": "654321",
+        "api_base_url": channel["config"]["api_base_url"],
+    }})
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["config"]["channel_id"] == "654321"
+    stored_config = json.loads((await app.state.db.fetchone(sql, (identifier,)))["config"])
+    assert json.loads(app.state.secret_box.decrypt(stored_config["bot_token"])) == "Bot mock-kook-token"
+    assert json.loads(app.state.secret_box.decrypt(stored_config["api_base_url"])) == (
+        "https://proxy.example.invalid/api/v3/"
+    )
+
+    requests = []
+
+    async def request(method, url, **kwargs):
+        requests.append((method, url, kwargs))
+        return httpx.Response(200, json={"code": 0})
+
+    monkeypatch.setattr(app.state.client, "request", request)
+    delivery = (await client.post(f"/api/v1/channels/{identifier}/test")).json()
+    assert delivery["success"] is True and delivery["attempts"] == 1
+    method, url, kwargs = requests[0]
+    assert method == "POST" and url == "https://proxy.example.invalid/api/v3/message/create"
+    assert kwargs["headers"] == {"Authorization": "Bot mock-kook-token"}
+    assert kwargs["follow_redirects"] is False
+    assert kwargs["json"]["type"] == 9 and kwargs["json"]["target_id"] == "654321"
+    assert "直播监控测试消息" in kwargs["json"]["content"]
+
+
+async def test_wecom_app_channel_validation_masking_and_send(app, client, monkeypatch):
+    secret = "wecom-app-secret-value"
+    valid = {
+        "corp_id": "ww-api-app-corp",
+        "agent_id": 1000002,
+        "secret": secret,
+        "user_id": "alice|bob",
+        "api_base_url": "https://proxy.example.invalid/wecom/api/",
+    }
+    invalid_configs = [
+        {},
+        {key: value for key, value in valid.items() if key != "corp_id"},
+        {key: value for key, value in valid.items() if key != "agent_id"},
+        {key: value for key, value in valid.items() if key != "secret"},
+        {key: value for key, value in valid.items() if key != "user_id"},
+        {**valid, "corp_id": "   "},
+        {**valid, "corp_id": "ww app"},
+        {**valid, "corp_id": 12345},
+        {**valid, "agent_id": 0},
+        {**valid, "agent_id": -3},
+        {**valid, "agent_id": True},
+        {**valid, "agent_id": "1000002.5"},
+        {**valid, "agent_id": "abc"},
+        {**valid, "agent_id": 1.5},
+        {**valid, "secret": "   "},
+        {**valid, "user_id": ""},
+        {**valid, "user_id": "alice||bob"},
+        {**valid, "user_id": "alice bob"},
+        {**valid, "user_id": "@all|alice"},
+        {**valid, "user_id": 123},
+        {**valid, "api_base_url": "ftp://proxy.example.invalid/api"},
+        {**valid, "api_base_url": "file:///etc/passwd"},
+        {**valid, "api_base_url": "https://"},
+        {**valid, "api_base_url": "https://proxy.example.invalid/api with space"},
+        {**valid, "webhook_url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=mock"},
+    ]
+    for config in invalid_configs:
+        response = await client.post("/api/v1/channels", json={
+            "name": "WeCom App", "type": "wecom_app", "config": config,
+        })
+        assert response.status_code == 400, config
+    assert (await client.get("/api/v1/channels")).json() == []
+
+    response = await client.post("/api/v1/channels", json={
+        "name": "WeCom App", "type": "wecom_app", "config": {**valid, "agent_id": "1000002"},
+    })
+    assert response.status_code == 201
+    channel = response.json()
+    identifier = channel["id"]
+    assert channel["config"]["corp_id"] == "ww-api-app-corp"
+    assert channel["config"]["agent_id"] == 1000002
+    assert channel["config"]["user_id"] == "alice|bob"
+    assert channel["config"]["secret"].startswith("已配置")
+    assert channel["config"]["api_base_url"].startswith("已配置")
+    assert secret not in response.text and "proxy.example.invalid" not in response.text
+
+    sql = "SELECT config FROM notification_channels WHERE id=?"
+    stored_raw = (await app.state.db.fetchone(sql, (identifier,)))["config"]
+    assert secret not in stored_raw and "proxy.example.invalid" not in stored_raw
+    stored = json.loads(stored_raw)
+    assert stored["agent_id"] == 1000002
+    assert json.loads(app.state.secret_box.decrypt(stored["secret"])) == secret
+    assert json.loads(app.state.secret_box.decrypt(stored["api_base_url"])) == valid["api_base_url"]
+
+    response = await client.put(f"/api/v1/channels/{identifier}", json={"config": {
+        "secret": channel["config"]["secret"],
+        "api_base_url": channel["config"]["api_base_url"],
+        "agent_id": "1000003",
+        "user_id": "@all",
+    }})
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["config"]["agent_id"] == 1000003
+    assert updated["config"]["user_id"] == "@all"
+    stored = json.loads((await app.state.db.fetchone(sql, (identifier,)))["config"])
+    assert stored["agent_id"] == 1000003
+    assert json.loads(app.state.secret_box.decrypt(stored["secret"])) == secret
+    assert json.loads(app.state.secret_box.decrypt(stored["api_base_url"])) == valid["api_base_url"]
+
+    token_value = "wecom-app-token-" + "one"
+    requests = []
+
+    async def request(method, url, **kwargs):
+        requests.append((method, url, kwargs))
+        if method == "GET":
+            return httpx.Response(200, json={
+                "errcode": 0, "access_token": token_value, "expires_in": 7200,
+            })
+        return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+    NOTIFIERS[ChannelType.WECOM_APP].clear_cache()
+    monkeypatch.setattr(app.state.client, "request", request)
+    delivery_response = await client.post(f"/api/v1/channels/{identifier}/test")
+    delivery = delivery_response.json()
+    assert delivery["success"] is True and delivery["attempts"] == 1
+    assert [item[0] for item in requests] == ["GET", "POST"]
+    method, url, kwargs = requests[0]
+    assert method == "GET" and url == "https://proxy.example.invalid/wecom/api/cgi-bin/gettoken"
+    assert kwargs["params"] == {"corpid": "ww-api-app-corp", "corpsecret": secret}
+    assert kwargs["follow_redirects"] is False
+    method, url, kwargs = requests[1]
+    assert method == "POST" and url == "https://proxy.example.invalid/wecom/api/cgi-bin/message/send"
+    assert kwargs["params"] == {"access_token": token_value}
+    assert kwargs["follow_redirects"] is False
+    assert kwargs["json"] == {
+        "touser": "@all",
+        "agentid": 1000003,
+        "msgtype": "text",
+        "text": {"content": "直播监控测试消息"},
+    }
+    logs = (await client.get("/api/v1/notification-logs")).json()
+    combined = delivery_response.text + json.dumps(logs)
+    assert secret not in combined and token_value not in combined
+
+
+async def test_wecom_app_redacted_backup_import_disables_channel(app, client):
+    valid = {
+        "corp_id": "ww-backup-app-corp",
+        "agent_id": 1000004,
+        "secret": "wecom-app-backup-secret",
+        "user_id": "@all",
+        "api_base_url": "https://proxy.example.invalid/backup/",
+    }
+    response = await client.post("/api/v1/channels", json={
+        "name": "WeCom App Backup", "type": "wecom_app", "config": valid,
+    })
+    assert response.status_code == 201
+    channel = response.json()
+    redacted = (await client.get("/api/v1/config/export")).json()
+    full = (await client.get("/api/v1/config/export?include_secrets=true")).json()
+    assert valid["secret"] not in json.dumps(redacted) and "proxy.example.invalid" not in json.dumps(redacted)
+    assert (await client.delete(f"/api/v1/channels/{channel['id']}")).status_code == 204
+
+    assert (await client.post("/api/v1/config/import", json=redacted)).status_code == 200
+    restored, = (await client.get("/api/v1/channels")).json()
+    assert restored["enabled"] is False
+    assert restored["config"]["corp_id"] == valid["corp_id"]
+    assert restored["config"]["agent_id"] == valid["agent_id"]
+    assert "secret" not in restored["config"] and "api_base_url" not in restored["config"]
+
+    assert (await client.post("/api/v1/config/import", json=full)).status_code == 200
+    restored, = (await client.get("/api/v1/channels")).json()
+    assert restored["enabled"] is True
+    stored = json.loads((await app.state.db.fetchone(
+        "SELECT config FROM notification_channels WHERE id=?", (restored["id"],),
+    ))["config"])
+    assert json.loads(app.state.secret_box.decrypt(stored["secret"])) == valid["secret"]
+    assert json.loads(app.state.secret_box.decrypt(stored["api_base_url"])) == valid["api_base_url"]
 
 
 async def test_cookie_mask_encryption_and_preservation(app, client):
@@ -161,6 +382,89 @@ async def test_send_test_endpoint_and_logs(app, client, monkeypatch):
     assert (await client.post(f"/api/v1/channels/{channel['id']}/test")).json()["success"]
     log, = (await client.get("/api/v1/notification-logs")).json()
     assert (log["status"], log["event_type"], log["attempt"]) == ("success", "test", 1)
+
+
+async def test_notification_logs_support_combined_filters_and_total_count(app, client):
+    first = (await client.post("/api/v1/channels", json={
+        "name": "First", "type": "webhook", "config": {"webhook_url": "https://example.invalid/first"},
+    })).json()
+    second = (await client.post("/api/v1/channels", json={
+        "name": "Second", "type": "webhook", "config": {"webhook_url": "https://example.invalid/second"},
+    })).json()
+    first_streamer = (await client.post("/api/v1/streamers", json={
+        "platform": "huya", "room_id": "first", "alias": "甲",
+    })).json()
+    second_streamer = (await client.post("/api/v1/streamers", json={
+        "platform": "huya", "room_id": "second", "alias": "乙",
+    })).json()
+
+    rows = [
+        (first, first_streamer, "stream_online", "success", 1, None),
+        (first, second_streamer, "title_changed", "failed", 2, "timeout"),
+        (second, first_streamer, "stream_online", "failed", 1, "connection reset"),
+        (second, second_streamer, "stream_offline", "success", 1, None),
+        (first, first_streamer, "test", "success", 1, None),
+        (first, second_streamer, "monitor_alert", "failed", 1, "auth required"),
+    ]
+    for index, (channel, streamer, event, status, attempt, error_message) in enumerate(rows, start=1):
+        await app.state.db.execute(
+            "INSERT INTO notification_logs"
+            "(channel_id,channel_name,streamer_id,streamer_name,event_type,status,attempt,"
+            "duration_ms,error_message,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                channel["id"], channel["name"], streamer["id"], streamer["alias"], event, status,
+                attempt, 100 + index, error_message, f"2026-12-20T10:{index:02d}:00+00:00",
+            ),
+        )
+
+    async def query(**params):
+        response = await client.get("/api/v1/notification-logs", params=params)
+        assert response.status_code == 200
+        return response
+
+    response = await query(limit=2)
+    assert response.headers["X-Total-Count"] == "6"
+    assert [row["id"] for row in response.json()] == [6, 5]
+
+    response = await query(channel_id=first["id"])
+    assert response.headers["X-Total-Count"] == "4"
+    assert {row["channel_name"] for row in response.json()} == {"First"}
+
+    assert (await query(event_type="stream_online")).headers["X-Total-Count"] == "2"
+    assert (await query(streamer_id=first_streamer["id"])).headers["X-Total-Count"] == "3"
+    assert (await query(status="failed")).headers["X-Total-Count"] == "3"
+
+    response = await query(
+        channel_id=first["id"], streamer_id=second_streamer["id"], status="failed",
+    )
+    assert response.headers["X-Total-Count"] == "2"
+    assert [row["event_type"] for row in response.json()] == ["monitor_alert", "title_changed"]
+
+    response = await query(
+        channel_id=first["id"],
+        streamer_id=first_streamer["id"],
+        event_type="stream_online",
+        status="success",
+    )
+    assert response.headers["X-Total-Count"] == "1"
+    log, = response.json()
+    assert (log["channel_id"], log["streamer_id"], log["event_type"]) == (
+        first["id"], first_streamer["id"], "stream_online",
+    )
+
+    response = await query(channel_id=first["id"], limit=2, offset=2)
+    assert response.headers["X-Total-Count"] == "4"
+    assert len(response.json()) == 2
+
+    response = await query(
+        channel_id=second["id"], streamer_id=second_streamer["id"], event_type="stream_online",
+    )
+    assert response.headers["X-Total-Count"] == "0" and response.json() == []
+
+    for invalid in (
+        {"event_type": "unknown"}, {"status": "pending"}, {"channel_id": 0}, {"streamer_id": 0},
+    ):
+        assert (await client.get("/api/v1/notification-logs", params=invalid)).status_code == 422
 
 
 async def test_static_spa_and_api_404(tmp_path):

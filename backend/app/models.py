@@ -32,9 +32,11 @@ class FetchOutcome(StrEnum):
 
 class ChannelType(StrEnum):
     WECOM = "wecom"
+    WECOM_APP = "wecom_app"
     FEISHU = "feishu"
     DINGTALK = "dingtalk"
     TELEGRAM = "telegram"
+    KOOK = "kook"
     WEBHOOK = "webhook"
     SMTP = "smtp"
 

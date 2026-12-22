@@ -1,8 +1,8 @@
 # 直播监控 Live Monitor
 
-在同一个看板关注哔哩哔哩、虎牙、斗鱼和抖音主播，查看开播状态与直播记录。通知渠道支持企业微信、飞书、钉钉、Telegram、通用 Webhook 和 SMTP。
+在同一个看板关注哔哩哔哩、虎牙、斗鱼和抖音主播，查看开播状态与直播记录。通知渠道支持企业微信、企业微信应用消息、飞书、钉钉、Telegram、KOOK、通用 Webhook 和 SMTP。
 
-`1.3.3` 将 Web 与微信小程序主播历史页的开播规律改为日历热力图，默认展示全部历史，跨天场次共用一条 24 小时轨道。概览页正在直播卡片可直达主播历史，甘特图突出每日午夜线，并将当前时间线延伸至表头。[浏览器扩展](browser-extension/README.md)和[微信小程序](miniprogram/README.md)可通过 `lmcfg://` 配置串互相导入及导出连接配置。
+`1.4.0` 新增 KOOK 机器人与企业微信应用消息通知渠道，支持自定义 API Base URL、固定出口代理、`access_token` 缓存与失效重试；通知渠道弹窗改为带图标的胶囊单选组，编辑时锁定渠道类型，列表改用启停开关，推送投递日志支持按渠道、事件、结果和主播组合筛选；Web 品牌标题统一为「直播监控」。
 
 抖音检测支持串行节流与访客 Cookie 维护。网页和小程序会标示检测受限的直播间，小程序支持更新或清空各平台 Cookie。
 
@@ -31,7 +31,7 @@ docker compose up -d
 
 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加仓库 Secrets。`DOCKERHUB_USERNAME` 填写 Docker Hub 用户名，`DOCKERHUB_TOKEN` 填写有镜像推送权限的 Docker Hub 访问令牌。
 
-推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.3.3`），测试通过后将 `1.3.3` 和 `1.3` 推送到 Docker Hub。可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。发版同时构建 `linux/amd64` 和 `linux/arm64`。
+推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.4.0`），测试通过后将 `1.4.0` 和 `1.4` 推送到 Docker Hub。可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。发版同时构建 `linux/amd64` 和 `linux/arm64`。
 
 ## 飞牛 fnOS
 
@@ -45,9 +45,9 @@ sh scripts/build-fpk.sh
 ./scripts/build-fpk.ps1 -FnpackPath 'C:\工具\fnpack.exe'
 ```
 
-在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。应用桌面图标在浏览器打开看板，状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-live-monitor-data` 中。
+在 fnOS 应用中心手动安装 `dist/` 中生成的 `com.shenb.livemonitor*.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。应用桌面图标在浏览器打开看板，状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-com-shenb-livemonitor-data` 中。
 
-fnOS 安装包固定使用多架构镜像 `shenbourne/live-monitor:1.3.3@sha256:26bb74176ec0eb4b054922110f33c1350adb14696317e70925eb5d3aafaddb7d`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
+fnOS 打包模板使用多架构镜像 `shenbourne/live-monitor:1.4.0`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
 
 ## 使用
 
@@ -55,6 +55,29 @@ fnOS 安装包固定使用多架构镜像 `shenbourne/live-monitor:1.3.3@sha256:
 - 在通知渠道设置订阅事件并测试发送。主播可指定渠道或静音，平台级异常发送到订阅监控异常的全局启用渠道。
 - 监控默认在首次同步时静默。后续开播默认一次确认，下播两次连续确认。采集失败会保留上一次确认的直播状态，抖音风控触发平台退避。
 - 系统设置可导出和导入配置 JSON。默认脱敏，勾选后才能导出通知及平台凭据。导入按平台与房号合并主播，按名称和类型合并渠道。脱敏备份导入新实例时，需要补齐渠道凭据再启用。
+
+### 通知渠道
+
+- **企业微信群机器人、飞书、钉钉**：填写对应群机器人的 Webhook URL；飞书和钉钉可另外填写加签密钥。
+- **企业微信应用消息**：使用企业微信自建应用向成员发送文本应用消息，填写 CorpID、AgentID、应用 Secret 和接收成员 UserID，可选代理地址 / API Base URL；配置步骤见下文。
+- **Telegram Bot**：填写 Bot Token 和 Chat ID，可选自定义 API Base URL（留空使用 `https://api.telegram.org`），并可设置优先发送封面和链接预览。
+- **KOOK 机器人**：在 KOOK 开发者中心创建机器人并邀请到目标频道，填写 Bot Token 和频道 ID。Bot Token 可带或不带 `Bot ` 前缀，系统会自动去重；可选自定义 API Base URL，留空默认使用 `https://www.kookapp.cn/api/v3`。消息通过官方 `POST /message/create` 接口以 KMarkdown（`type: 9`）发送。
+- **通用 Webhook**：填写 Webhook URL，可选请求方法、请求头 JSON 与自定义 JSON 模板（见下文）。
+- **SMTP 邮件**：填写 SMTP 主机、端口、加密方式、发件地址和收件地址；用户名与密码按需填写。
+
+### 企业微信应用消息
+
+企业微信应用消息通过自建应用直接通知成员，与上面的企业微信群机器人（Webhook）是两个独立渠道。
+
+1. 登录企业微信管理后台，在「我的企业 → 企业信息」复制企业 ID（CorpID）。
+2. 在「应用管理」创建自建应用，进入应用详情获取 AgentID，并查看或生成应用 Secret。在「可见范围」中将需要接收通知的成员加入应用可见范围。
+3. 如需成员在微信中接收应用消息，请在应用详情中开启「微信插件」/「在微信中接收企业消息」，并让成员启用或关注微信插件（如应用设置为仅在微信中接收，也请确认成员已开启微信插件）；仅在企业微信客户端接收时，确保成员在应用可见范围内即可。
+4. 在 Live-Monitor 的「通知渠道」选择「企业微信应用消息」，填写 CorpID、AgentID、应用 Secret 和接收成员 UserID。接收成员可填写 `@all`（应用可见范围内全部成员），或多个成员账号用 `|` 分隔，例如 `userid1|userid2`；请填写企业微信成员账号（UserID），不要填写姓名或手机号。
+5. 根据网络出口选择代理地址：
+   - **代理地址留空**：Live-Monitor 所在网络具有固定公网出口 IP，并已将该 IP 加入企业微信应用的「企业可信 IP」时，直接访问 `https://qyapi.weixin.qq.com`。系统先调用 `GET /cgi-bin/gettoken` 获取 `access_token`，再调用 `POST /cgi-bin/message/send?access_token=...` 发送文本消息（`msgtype: "text"`）。
+   - **填写代理地址 / API Base URL**：当 Live-Monitor 无法提供固定出口 IP 或无法直接加入可信 IP 时，可填写部署在固定公网出口上的云函数或反向代理地址。地址仅支持 `http://` 或 `https://`，可带路径前缀，尾部有无 `/` 均可；系统会保留路径前缀并拼接 `/cgi-bin/gettoken` 与 `/cgi-bin/message/send`。消息正文沿用 Live-Monitor 现有通知文本，包含直播标题与直播间链接。
+
+Live-Monitor 本身不能绕过企业微信的企业可信 IP 或域名限制；直连失败时仍需在企业微信侧完成可信 IP 配置。代理会经手 Corp Secret 和 `access_token`，请只使用自己可控且可信的代理，并避免在代理侧记录完整请求 URL 或敏感日志。Live-Monitor 会按企业、应用、代理和 Secret 隔离缓存 `access_token`，结合有效期提前刷新，并在 token 失效时重试一次；API 输出、投递日志与报错不会返回完整 Secret 或 `access_token`。
 
 ### 抖音 Cookie
 

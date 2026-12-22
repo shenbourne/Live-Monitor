@@ -1,6 +1,6 @@
 {
   ".url": {
-    "live-monitor.main": {
+    "com.shenb.livemonitor.main": {
       "title": "直播监控",
       "icon": "images/icon_{0}.png",
       "type": "url",

@@ -1,5 +1,6 @@
 import json
 import re
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -8,14 +9,20 @@ from ..db import read_one, update_row
 from ..models import ChannelType, EventType
 from ..notifiers.base import DeliveryError, NotificationEvent, valid_http_url
 from ..notifiers.dispatcher import channel_config, store_config
+from ..notifiers.kook import valid_bot_token, valid_channel_id
+from ..notifiers.wecom_app import (
+    normalize_agent_id, valid_corp_id, valid_secret, valid_wecom_user_ids,
+)
 from ..notifiers.webhook import render_json_template
 
 router = APIRouter()
 CHANNEL_FIELDS = {
     ChannelType.WECOM: {"webhook_url"},
+    ChannelType.WECOM_APP: {"corp_id", "agent_id", "secret", "user_id", "api_base_url"},
     ChannelType.FEISHU: {"webhook_url", "secret"},
     ChannelType.DINGTALK: {"webhook_url", "secret"},
     ChannelType.TELEGRAM: {"bot_token", "chat_id", "api_base_url", "include_cover", "link_preview"},
+    ChannelType.KOOK: {"bot_token", "channel_id", "api_base_url"},
     ChannelType.WEBHOOK: {"webhook_url", "method", "headers", "json_template"},
     ChannelType.SMTP: {"host", "port", "security", "username", "password", "from_address", "recipients"},
 }
@@ -49,8 +56,24 @@ def validate_channel_config(kind, config, enabled):
         r"[a-zA-Z0-9:_-]+", config["bot_token"]
     ):
         raise HTTPException(400, "Telegram Bot Token 格式无效")
+    if kind == ChannelType.KOOK:
+        if config.get("bot_token") and not valid_bot_token(config["bot_token"]):
+            raise HTTPException(400, "KOOK Bot Token 格式无效")
+        if config.get("channel_id") and not valid_channel_id(config["channel_id"]):
+            raise HTTPException(400, "KOOK 频道 ID 格式无效")
+    if kind == ChannelType.WECOM_APP:
+        if config.get("corp_id") not in (None, "") and not valid_corp_id(config["corp_id"]):
+            raise HTTPException(400, "企业微信应用 CorpID 格式无效")
+        if config.get("agent_id") not in (None, "") and normalize_agent_id(config["agent_id"]) is None:
+            raise HTTPException(400, "企业微信应用 AgentID 必须为正整数")
+        if config.get("secret") not in (None, "") and not valid_secret(config["secret"]):
+            raise HTTPException(400, "企业微信应用 Secret 格式无效")
+        if config.get("user_id") not in (None, "") and not valid_wecom_user_ids(config["user_id"]):
+            raise HTTPException(400, "企业微信应用接收成员 UserID 格式无效")
     required = {
         ChannelType.TELEGRAM: ("bot_token", "chat_id"),
+        ChannelType.KOOK: ("bot_token", "channel_id"),
+        ChannelType.WECOM_APP: ("corp_id", "agent_id", "secret", "user_id"),
         ChannelType.SMTP: ("host", "from_address", "recipients"),
     }.get(kind, ("webhook_url",))
     if enabled and not all(config.get(key) for key in required):
@@ -87,18 +110,23 @@ async def write_channel(connection, payload, box, old=None, *, restore=False):
     incoming = data.pop("config", {})
     if not incoming.keys() <= CHANNEL_FIELDS[kind]:
         raise HTTPException(400, "该渠道类型包含不支持的配置项")
-    flex_fields = {"port", "headers", "recipients", "include_cover", "link_preview"}
+    flex_fields = {"port", "headers", "recipients", "include_cover", "link_preview", "agent_id"}
     for key, value in incoming.items():
         if key not in flex_fields and value is not None and (
             not isinstance(value, str) or len(value) > 32768
         ):
             raise HTTPException(400, "通知配置格式无效")
+    if kind == ChannelType.WECOM_APP and "agent_id" in incoming:
+        normalized = normalize_agent_id(incoming["agent_id"])
+        if normalized is not None:
+            incoming["agent_id"] = normalized
     old_config = json.loads(old["config"]) if old and old["type"] == kind else {}
     stored = store_config(box, incoming, old_config)
     clean = channel_config(box, stored, reveal=True)
     enabled = data.get("enabled", old["enabled"] if old else True)
     if restore and not old and any(box.is_masked_or_empty(value) for key, value in incoming.items()
-                                   if key in {"webhook_url", "bot_token", "password"} and isinstance(value, str)):
+                                   if key in {"webhook_url", "bot_token", "password", "secret", "api_base_url"}
+                                   and isinstance(value, str)):
         enabled = False
     validate_channel_config(kind, clean, enabled)
     data.update(name=name.strip(), type=kind, config=json.dumps(stored), enabled=enabled)
@@ -160,7 +188,32 @@ async def send_test(identifier: int, request: Request):
 
 
 @router.get("/notification-logs")
-async def notification_logs(request: Request, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0)):
-    return await request.app.state.db.fetchall(
-        "SELECT * FROM notification_logs ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset),
+async def notification_logs(
+    request: Request,
+    response: Response,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    channel_id: int | None = Query(None, ge=1),
+    streamer_id: int | None = Query(None, ge=1),
+    event_type: EventType | None = Query(None),
+    status: Literal["success", "failed"] | None = Query(None),
+):
+    clauses: list[str] = []
+    params: list[object] = []
+    for column, value in (
+        ("channel_id", channel_id),
+        ("streamer_id", streamer_id),
+        ("event_type", event_type),
+        ("status", status),
+    ):
+        if value is not None:
+            clauses.append(f"{column}=?")
+            params.append(value)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    database = request.app.state.db
+    total = await database.fetchone(f"SELECT COUNT(*) AS total FROM notification_logs{where}", tuple(params))
+    response.headers["X-Total-Count"] = str(total["total"])
+    return await database.fetchall(
+        f"SELECT * FROM notification_logs{where} ORDER BY id DESC LIMIT ? OFFSET ?",
+        (*params, limit, offset),
     )

@@ -8,15 +8,19 @@ from ..models import ChannelType, EventType, utc_now
 from .base import NotificationEvent, public_error
 from .dingtalk import DingtalkNotifier
 from .feishu import FeishuNotifier
+from .kook import KookNotifier
 from .smtp import SmtpNotifier
 from .telegram import TelegramNotifier
 from .webhook import WebhookNotifier
 from .wecom import WecomNotifier
+from .wecom_app import WecomAppNotifier
 
 SECRET_FIELDS = frozenset({"webhook_url", "secret", "bot_token", "password", "api_base_url", "headers", "json_template"})
 NOTIFIERS = {
-    ChannelType.WECOM: WecomNotifier(), ChannelType.FEISHU: FeishuNotifier(), ChannelType.DINGTALK: DingtalkNotifier(),
-    ChannelType.TELEGRAM: TelegramNotifier(), ChannelType.WEBHOOK: WebhookNotifier(), ChannelType.SMTP: SmtpNotifier(),
+    ChannelType.WECOM: WecomNotifier(), ChannelType.WECOM_APP: WecomAppNotifier(),
+    ChannelType.FEISHU: FeishuNotifier(), ChannelType.DINGTALK: DingtalkNotifier(),
+    ChannelType.TELEGRAM: TelegramNotifier(), ChannelType.KOOK: KookNotifier(),
+    ChannelType.WEBHOOK: WebhookNotifier(), ChannelType.SMTP: SmtpNotifier(),
 }
 
 
