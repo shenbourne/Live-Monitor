@@ -2,7 +2,7 @@
 
 在同一个看板关注哔哩哔哩、虎牙、斗鱼和抖音主播，查看开播状态与直播记录。通知渠道支持企业微信、企业微信应用消息、飞书、钉钉、Telegram、KOOK、通用 Webhook 和 SMTP。
 
-`1.4.0` 新增 KOOK 机器人与企业微信应用消息通知渠道，支持自定义 API Base URL、固定出口代理、`access_token` 缓存与失效重试；通知渠道弹窗改为带图标的胶囊单选组，编辑时锁定渠道类型，列表改用启停开关，推送投递日志支持按渠道、事件、结果和主播组合筛选；Web 品牌标题统一为「直播监控」。
+`1.4.1` 修复 fnOS 桌面入口默认以独立应用窗口打开，发布包统一使用已注册身份 `live-monitor`、兼容旧数据卷 `fnos-live-monitor-data` 并由开发者证书签名。`1.4.0` 新增 KOOK 机器人与企业微信应用消息通知渠道，支持自定义 API Base URL、固定出口代理、`access_token` 缓存与失效重试；通知渠道弹窗改为带图标的胶囊单选组，编辑时锁定渠道类型，列表改用启停开关，推送投递日志支持按渠道、事件、结果和主播组合筛选；Web 品牌标题统一为「直播监控」。
 
 抖音检测支持串行节流与访客 Cookie 维护。网页和小程序会标示检测受限的直播间，小程序支持更新或清空各平台 Cookie。
 
@@ -31,11 +31,11 @@ docker compose up -d
 
 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加仓库 Secrets。`DOCKERHUB_USERNAME` 填写 Docker Hub 用户名，`DOCKERHUB_TOKEN` 填写有镜像推送权限的 Docker Hub 访问令牌。
 
-推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.4.0`），测试通过后将 `1.4.0` 和 `1.4` 推送到 Docker Hub。可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。发版同时构建 `linux/amd64` 和 `linux/arm64`。
+推送到 `main` 或向 `main` 提交 Pull Request 时运行后端测试和前端构建。配置 Secrets 后，推送正式版本 Git 标签（如 `v1.4.1`），测试通过后将 `1.4.1` 和 `1.4` 推送到 Docker Hub。可以在 Actions 中选择 **Build and Push Docker Image**，从 `main` 手动运行并更新 `latest`。发版同时构建 `linux/amd64` 和 `linux/arm64`。
 
 ## 飞牛 fnOS
 
-将飞牛 `fnpack` 放到 PATH，在项目根目录运行相应脚本。PowerShell 也可用 `-FnpackPath` 指定可执行文件，生成无签名包时用 Python 3 补齐 Linux 执行权限。新版 `fnpack` 可用 `--nosign` 或 `-NoSign` 请求无签名构建。
+将支持签名的飞牛 `fnpack` 1.3.4 或更高版本放到 PATH，并先用 `fnpack cert import` 导入开发者证书，再在项目根目录运行相应脚本。PowerShell 也可用 `-FnpackPath` 指定可执行文件，并可用 `-KeyPath` / `-CertPath` 指定签名材料。构建脚本默认执行真实签名（不传入 `--nosign`），并在 Windows 上补齐 `cmd/` 生命周期脚本的 Linux 执行权限；正式发布前可用 `fnpack cert status` 确认证书有效。
 
 ```sh
 sh scripts/build-fpk.sh
@@ -45,9 +45,9 @@ sh scripts/build-fpk.sh
 ./scripts/build-fpk.ps1 -FnpackPath 'C:\工具\fnpack.exe'
 ```
 
-在 fnOS 应用中心手动安装 `dist/` 中生成的 `com.shenb.livemonitor*.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。应用桌面图标在浏览器打开看板，状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-com-shenb-livemonitor-data` 中。
+在 fnOS 应用中心手动安装 `dist/` 中生成的 `live-monitor*.fpk`。应用默认使用宿主机的 `8089` 端口，容器内监听 `8080`。安装向导可设置访问密码。桌面入口 `live-monitor.main` 使用 `type: "iframe"`，在 fnOS 桌面窗口内以独立应用窗口打开看板；状态数据保存在挂载到 `/data` 的 Docker 命名卷 `fnos-live-monitor-data` 中，并兼容旧版数据卷。
 
-fnOS 安装包固定使用多架构镜像 `shenbourne/live-monitor:1.4.0@sha256:eb078034e4480be565c7c4b3d6cd39cec7e48952da97b4e78f9aab885684fa88`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
+fnOS 安装包使用多架构镜像 `shenbourne/live-monitor:1.4.1`，安装向导仅设置可选访问密码。离线安装时，先将带有此标签且适配设备架构的镜像导入 fnOS 的 Docker，再安装应用。
 
 ## 使用
 

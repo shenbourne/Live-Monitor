@@ -1,6 +1,7 @@
 param(
-    [switch] $NoSign,
-    [string] $FnpackPath
+    [string] $FnpackPath,
+    [string] $KeyPath,
+    [string] $CertPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,11 +16,19 @@ if ($FnpackPath) {
 }
 $buildHelp = & $fnpackExecutable build --help
 if ($LASTEXITCODE -ne 0) { throw "fnpack build --help exited with code $LASTEXITCODE" }
-$supportsNoSign = [bool] ($buildHelp -match '\bnosign\b')
-$fixPermissions = $NoSign -or -not $supportsNoSign
-if ($fixPermissions) {
-    $python = Get-Command python -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
-    if (-not $python) { throw 'Python 3 is required to set fnOS script permissions' }
+if (($buildHelp -join "`n") -notmatch '\bsign') { throw 'fnpack 1.3.4 or newer with signing support is required' }
+$python = Get-Command python -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
+if (-not $python) { throw 'Python 3 is required to set fnOS script permissions' }
+$certificateArgs = @()
+if ($KeyPath) {
+    $key = Get-Item -LiteralPath $KeyPath
+    if ($key.PSIsContainer) { throw 'KeyPath must point to a file' }
+    $certificateArgs += @('--key', $key.FullName)
+}
+if ($CertPath) {
+    $cert = Get-Item -LiteralPath $CertPath
+    if ($cert.PSIsContainer) { throw 'CertPath must point to a file' }
+    $certificateArgs += @('--cert', $cert.FullName)
 }
 
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
@@ -35,10 +44,9 @@ if (-not $stage.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCas
 }
 
 try {
-    $source = Join-Path $stage 'com.shenb.livemonitor'
+    $source = Join-Path $stage 'live-monitor'
     Copy-Item -LiteralPath (Join-Path $root 'packaging/fnos') -Destination $source -Recurse
-    $packArgs = @('build')
-    if ($NoSign -and $supportsNoSign) { $packArgs += '--nosign' }
+    $packArgs = @('build') + $certificateArgs
     Push-Location -LiteralPath $source
     try {
         & $fnpackExecutable @packArgs
@@ -49,10 +57,8 @@ try {
     $packages = @(Get-ChildItem -LiteralPath $source, $stage -Filter '*.fpk' -File)
     if (-not $packages) { throw 'fnpack produced no FPK artifact' }
     foreach ($package in $packages) {
-        if ($fixPermissions) {
-            & $python.Source (Join-Path $PSScriptRoot 'fix-fpk-permissions.py') $package.FullName
-            if ($LASTEXITCODE -ne 0) { throw "FPK permission fix exited with code $LASTEXITCODE" }
-        }
+        & $python.Source (Join-Path $PSScriptRoot 'fix-fpk-permissions.py') $package.FullName
+        if ($LASTEXITCODE -ne 0) { throw "FPK permission fix exited with code $LASTEXITCODE" }
         Move-Item -LiteralPath $package.FullName -Destination $output -Force
         Write-Output (Join-Path $output $package.Name)
     }

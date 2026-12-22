@@ -1,7 +1,7 @@
 services:
-  livemonitor:
-    image: shenbourne/live-monitor:1.4.0@sha256:eb078034e4480be565c7c4b3d6cd39cec7e48952da97b4e78f9aab885684fa88
-    container_name: com-shenb-livemonitor
+  live-monitor:
+    image: shenbourne/live-monitor:1.4.1
+    container_name: live-monitor
     restart: unless-stopped
     ports:
       - "${TRIM_SERVICE_PORT:-8089}:8080"
@@ -12,4 +12,4 @@ services:
 
 volumes:
   live-monitor-data:
-    name: fnos-com-shenb-livemonitor-data
+    name: fnos-live-monitor-data
