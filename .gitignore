@@ -4,6 +4,8 @@
 /dist/
 **/node_modules/
 /frontend/dist/
+/website/.vitepress/cache/
+/website/.vitepress/dist/
 /backend/build/
 __pycache__/
 .pytest_cache/
