@@ -61,7 +61,7 @@ docker compose up -d
 
 **飞牛 fnOS**
 
-在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`，安装向导仅需填写可选访问密码。包内 Compose 使用 `network_mode: bridge` 复用 Docker 内置网络，桌面入口 `live-monitor.main` 以 `iframe` 窗口打开看板。当前固定使用多架构镜像 `shenbourne/live-monitor:1.4.1@sha256:b502bf12dc25235992ae5d7f5498e3c8998ab97543e772ea3be25a7bbda07033`，离线安装需先把对应摘要的镜像导入 fnOS Docker。
+在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`，安装向导仅需填写可选访问密码。包内 Compose 使用 `network_mode: bridge` 复用 Docker 内置网络，桌面入口 `live-monitor.main` 以 `iframe` 窗口打开看板。当前固定使用多架构镜像 `shenbourne/live-monitor:1.5.0@sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5`，离线安装需先把对应摘要的镜像导入 fnOS Docker。
 
 **数据备份与迁移**
 

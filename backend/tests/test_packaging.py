@@ -7,8 +7,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FNOS_PUBLISHED_IMAGE = (
-    "shenbourne/live-monitor:1.4.1"
-    "@sha256:b502bf12dc25235992ae5d7f5498e3c8998ab97543e772ea3be25a7bbda07033"
+    "shenbourne/live-monitor:1.5.0"
+    "@sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5"
 )
 
 
