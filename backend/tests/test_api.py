@@ -110,6 +110,11 @@ async def test_kook_channel_validation_and_secret_preservation(app, client, monk
         {"bot_token": "bad token", "channel_id": "123456"},
         {"bot_token": "mock-kook-token", "channel_id": "   "},
         {"bot_token": "mock-kook-token", "channel_id": "123\n456"},
+        {"bot_token": "mock-kook-token", "channel_id": "https://kookapp.cn/channels/123456"},
+        {"bot_token": "mock-kook-token", "channel_id": "(chn)123456(chn)"},
+        {"bot_token": "mock-kook-token", "channel_id": "channel-123"},
+        {"bot_token": "mock-kook-token", "channel_id": "１２３４５６"},
+        {"bot_token": "mock-kook-token", "channel_id": "123456789012345678901"},
         {"bot_token": "mock-kook-token", "channel_id": 123456},
         {"bot_token": "mock-kook-token", "channel_id": "123456", "api_base_url": "ftp://example.invalid/api/v3"},
         {"bot_token": "mock-kook-token", "channel_id": "123456", "webhook_url": "https://example.invalid/hook"},
@@ -121,7 +126,7 @@ async def test_kook_channel_validation_and_secret_preservation(app, client, monk
 
     response = await client.post("/api/v1/channels", json={
         "name": "KOOK", "type": "kook", "config": {
-            "bot_token": "Bot mock-kook-token", "channel_id": "123456",
+            "bot_token": "Bot mock-kook-token", "channel_id": " 123456 ",
             "api_base_url": "https://proxy.example.invalid/api/v3/",
         },
     })
@@ -162,8 +167,76 @@ async def test_kook_channel_validation_and_secret_preservation(app, client, monk
     assert method == "POST" and url == "https://proxy.example.invalid/api/v3/message/create"
     assert kwargs["headers"] == {"Authorization": "Bot mock-kook-token"}
     assert kwargs["follow_redirects"] is False
-    assert kwargs["json"]["type"] == 9 and kwargs["json"]["target_id"] == "654321"
-    assert "直播监控测试消息" in kwargs["json"]["content"]
+    assert kwargs["json"]["type"] == 10 and kwargs["json"]["target_id"] == "654321"
+    cards = json.loads(kwargs["json"]["content"])
+    assert isinstance(cards, list) and len(cards) == 1
+    card = cards[0]
+    assert set(card) == {"type", "theme", "size", "modules"}
+    assert card["type"] == "card" and card["theme"] == "primary" and card["size"] == "lg"
+    assert [module["type"] for module in card["modules"]] == ["header", "section"]
+    assert card["modules"][0] == {
+        "type": "header",
+        "text": {"type": "plain-text", "content": "直播监控测试消息"},
+    }
+    assert card["modules"][1]["text"]["type"] == "kmarkdown"
+    assert card["modules"][1]["text"]["content"]
+
+
+@pytest.mark.parametrize("channel_id", [
+    "https://kookapp.cn/channels/123456", "(chn)123456(chn)", "channel-123", "123 456", "   ",
+])
+async def test_kook_channel_id_error_explains_how_to_copy_numeric_id(client, channel_id):
+    response = await client.post("/api/v1/channels", json={
+        "name": "KOOK", "type": "kook",
+        "config": {"bot_token": "mock-kook-token", "channel_id": channel_id},
+    })
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "KOOK 频道 ID 必须为 1-20 位纯数字；请开启 KOOK 开发者模式，右键目标文字频道复制纯数字 ID"
+    )
+
+
+@pytest.mark.parametrize(("kind", "config", "secret_field"), [
+    ("kook", {
+        "bot_token": "mock-kook-token", "channel_id": "123456",
+        "api_base_url": "https://proxy.example.invalid/kook/api/v3",
+    }, "bot_token"),
+    ("telegram", {
+        "bot_token": "1:mock-secret-token", "chat_id": "123",
+        "api_base_url": "https://proxy.example.invalid/telegram",
+    }, "bot_token"),
+    ("wecom_app", {
+        "corp_id": "ww-clear-base-corp", "agent_id": 1000002, "secret": "mock-wecom-secret",
+        "user_id": "alice", "api_base_url": "https://proxy.example.invalid/wecom",
+    }, "secret"),
+])
+async def test_clearing_api_base_url_preserves_credentials_and_backup_behavior(app, client, kind, config, secret_field):
+    response = await client.post("/api/v1/channels", json={"name": kind, "type": kind, "config": config})
+    assert response.status_code == 201
+    channel = response.json()
+    identifier = channel["id"]
+    sql = "SELECT config FROM notification_channels WHERE id=?"
+
+    response = await client.put(f"/api/v1/channels/{identifier}", json={"config": {
+        secret_field: channel["config"][secret_field], "api_base_url": "",
+    }})
+    assert response.status_code == 200
+    updated = response.json()
+    assert "api_base_url" not in updated["config"]
+    assert updated["config"][secret_field].startswith("已配置")
+    stored = json.loads((await app.state.db.fetchone(sql, (identifier,)))["config"])
+    assert "api_base_url" not in stored
+    assert json.loads(app.state.secret_box.decrypt(stored[secret_field])) == config[secret_field]
+
+    full = (await client.get("/api/v1/config/export?include_secrets=true")).json()
+    assert config["api_base_url"] not in json.dumps(full)
+    full["channels"][0]["config"]["api_base_url"] = ""
+    assert (await client.delete(f"/api/v1/channels/{identifier}")).status_code == 204
+    assert (await client.post("/api/v1/config/import", json=full)).status_code == 200
+    restored, = (await client.get("/api/v1/channels")).json()
+    assert restored["enabled"] is True and "api_base_url" not in restored["config"]
+    stored = json.loads((await app.state.db.fetchone(sql, (restored["id"],)))["config"])
+    assert json.loads(app.state.secret_box.decrypt(stored[secret_field])) == config[secret_field]
 
 
 async def test_wecom_app_channel_validation_masking_and_send(app, client, monkeypatch):
@@ -355,6 +428,38 @@ async def test_cookie_only_patch_and_clear_preserve_other_settings(app, client):
     assert (await app.state.engine.platform_config("douyin")).cookie is None
     assert (await app.state.engine.platform_config("bilibili")).cookie == "session=other-fixture"
     assert adapter.cookie_reset.is_set()
+
+
+@pytest.mark.parametrize(("kind", "config"), [
+    ("wecom", {"webhook_url": "https://example.invalid/wecom"}),
+    ("wecom_app", {"corp_id": "ww-style-corp", "agent_id": 1000005, "secret": "style-secret", "user_id": "alice"}),
+    ("feishu", {"webhook_url": "https://example.invalid/feishu"}),
+    ("dingtalk", {"webhook_url": "https://example.invalid/dingtalk"}),
+    ("telegram", {"bot_token": "1:mock-secret-token", "chat_id": "123"}),
+    ("kook", {"bot_token": "Bot mock-kook-token", "channel_id": "123456"}),
+    ("smtp", {"host": "mail.example.invalid", "from_address": "from@example.invalid", "recipients": "to@example.invalid"}),
+])
+async def test_message_style_is_plain_validated_and_exported(client, kind, config):
+    invalid = await client.post("/api/v1/channels", json={
+        "name": f"{kind} invalid style", "type": kind, "config": {**config, "message_style": "rainbow"},
+    })
+    assert invalid.status_code == 400 and invalid.json()["detail"] == "消息样式必须为 card 或 text"
+    created = await client.post("/api/v1/channels", json={
+        "name": f"{kind} text style", "type": kind, "config": {**config, "message_style": "text"},
+    })
+    assert created.status_code == 201
+    assert created.json()["config"]["message_style"] == "text"
+    exported = (await client.get("/api/v1/config/export?include_secrets=true")).json()
+    assert exported["channels"][0]["config"]["message_style"] == "text"
+    assert (await client.delete(f"/api/v1/channels/{created.json()['id']}")).status_code == 204
+    assert (await client.post("/api/v1/config/import", json=exported)).status_code == 200
+    imported, = (await client.get("/api/v1/channels")).json()
+    assert imported["config"]["message_style"] == "text"
+    rejected_webhook = await client.post("/api/v1/channels", json={
+        "name": "webhook style", "type": "webhook",
+        "config": {"webhook_url": "https://example.invalid/hook", "message_style": "card"},
+    })
+    assert rejected_webhook.status_code == 400
 
 
 async def test_config_json_roundtrip(client):

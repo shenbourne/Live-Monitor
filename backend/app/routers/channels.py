@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..db import read_one, update_row
 from ..models import ChannelType, EventType
-from ..notifiers.base import DeliveryError, NotificationEvent, valid_http_url
+from ..notifiers.base import MESSAGE_STYLES, DeliveryError, NotificationEvent, valid_http_url
 from ..notifiers.dispatcher import channel_config, store_config
-from ..notifiers.kook import valid_bot_token, valid_channel_id
+from ..notifiers.kook import KOOK_CHANNEL_ID_ERROR, valid_bot_token, valid_channel_id
 from ..notifiers.wecom_app import (
     normalize_agent_id, valid_corp_id, valid_secret, valid_wecom_user_ids,
 )
@@ -21,11 +21,15 @@ CHANNEL_FIELDS = {
     ChannelType.WECOM_APP: {"corp_id", "agent_id", "secret", "user_id", "api_base_url"},
     ChannelType.FEISHU: {"webhook_url", "secret"},
     ChannelType.DINGTALK: {"webhook_url", "secret"},
-    ChannelType.TELEGRAM: {"bot_token", "chat_id", "api_base_url", "include_cover", "link_preview"},
-    ChannelType.KOOK: {"bot_token", "channel_id", "api_base_url"},
+    ChannelType.TELEGRAM: {"bot_token", "chat_id", "api_base_url", "include_cover", "link_preview", "message_style"},
+    ChannelType.KOOK: {"bot_token", "channel_id", "api_base_url", "message_style"},
     ChannelType.WEBHOOK: {"webhook_url", "method", "headers", "json_template"},
-    ChannelType.SMTP: {"host", "port", "security", "username", "password", "from_address", "recipients"},
+    ChannelType.SMTP: {"host", "port", "security", "username", "password", "from_address", "recipients", "message_style"},
 }
+for _kind in (
+    ChannelType.WECOM, ChannelType.WECOM_APP, ChannelType.FEISHU, ChannelType.DINGTALK,
+):
+    CHANNEL_FIELDS[_kind] = CHANNEL_FIELDS[_kind] | {"message_style"}
 
 
 class ChannelInput(BaseModel):
@@ -45,6 +49,8 @@ def channel_output(row, box, *, reveal=False):
 
 
 def validate_channel_config(kind, config, enabled):
+    if "message_style" in config and config["message_style"] not in MESSAGE_STYLES:
+        raise HTTPException(400, "消息样式必须为 card 或 text")
     for key in ("webhook_url", "api_base_url"):
         if config.get(key) and not valid_http_url(config[key]):
             raise HTTPException(400, "通知渠道地址必须为有效的 HTTP 或 HTTPS URL")
@@ -60,7 +66,7 @@ def validate_channel_config(kind, config, enabled):
         if config.get("bot_token") and not valid_bot_token(config["bot_token"]):
             raise HTTPException(400, "KOOK Bot Token 格式无效")
         if config.get("channel_id") and not valid_channel_id(config["channel_id"]):
-            raise HTTPException(400, "KOOK 频道 ID 格式无效")
+            raise HTTPException(400, KOOK_CHANNEL_ID_ERROR)
     if kind == ChannelType.WECOM_APP:
         if config.get("corp_id") not in (None, "") and not valid_corp_id(config["corp_id"]):
             raise HTTPException(400, "企业微信应用 CorpID 格式无效")
@@ -120,13 +126,20 @@ async def write_channel(connection, payload, box, old=None, *, restore=False):
         normalized = normalize_agent_id(incoming["agent_id"])
         if normalized is not None:
             incoming["agent_id"] = normalized
+    if kind == ChannelType.KOOK and isinstance(incoming.get("channel_id"), str):
+        if incoming["channel_id"] and not valid_channel_id(incoming["channel_id"]):
+            raise HTTPException(400, KOOK_CHANNEL_ID_ERROR)
+        incoming["channel_id"] = incoming["channel_id"].strip()
     old_config = json.loads(old["config"]) if old and old["type"] == kind else {}
     stored = store_config(box, incoming, old_config)
     clean = channel_config(box, stored, reveal=True)
     enabled = data.get("enabled", old["enabled"] if old else True)
-    if restore and not old and any(box.is_masked_or_empty(value) for key, value in incoming.items()
-                                   if key in {"webhook_url", "bot_token", "password", "secret", "api_base_url"}
-                                   and isinstance(value, str)):
+    if restore and not old and any(
+        box.is_masked_or_empty(value) if key != "api_base_url" else value.startswith(("****", "已配置 (****"))
+        for key, value in incoming.items()
+        if key in {"webhook_url", "bot_token", "password", "secret", "api_base_url"}
+        and isinstance(value, str)
+    ):
         enabled = False
     validate_channel_config(kind, clean, enabled)
     data.update(name=name.strip(), type=kind, config=json.dumps(stored), enabled=enabled)

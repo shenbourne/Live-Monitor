@@ -116,7 +116,12 @@ async def test_proxy_works_without_headers_and_rejects_bad_signatures(app, clien
     path = image_proxy.signed_image_url(app.state.secret_box, url)
     response = await client.get(path)
     assert response.status_code == 200 and response.content == b"image"
-    assert upstream[1][0].headers["referer"] == "https://live.bilibili.com/"
+    headers = upstream[1][0].headers
+    assert headers["referer"] == "https://live.bilibili.com/"
+    assert headers["user-agent"] == image_proxy.BROWSER_USER_AGENT
+    assert headers["accept"] == image_proxy.IMAGE_ACCEPT
+    assert headers["accept-language"] == image_proxy.IMAGE_ACCEPT_LANGUAGE
+    assert headers["accept-encoding"] == "identity"
     assert upstream[1][0].headers["host"] == "a.hdslb.com"
     assert upstream[1][0].url.host == "8.8.8.8"
     assert upstream[1][0].extensions["sni_hostname"] == "a.hdslb.com"
@@ -125,6 +130,18 @@ async def test_proxy_works_without_headers_and_rejects_bad_signatures(app, clien
     expired = int(time()) - 1
     signature = image_proxy.image_signature(app.state.secret_box, url, expired)
     assert (await client.get("/api/v1/proxy/image", params={"url": url, "exp": expired, "sig": signature})).status_code == 403
+
+
+@pytest.mark.parametrize(("url", "referer"), [
+    ("https://i0.hdslb.com/a.png", "https://live.bilibili.com/"),
+    ("https://pic.msstatic.com/a.jpg", "https://www.huya.com/"),
+    ("https://img.douyucdn.cn/a.jpg", "https://www.douyu.com/"),
+    ("https://p3.douyinpic.com/a.jpg", "https://live.douyin.com/"),
+    ("https://p3.byteimg.com/a.jpg", "https://live.douyin.com/"),
+])
+def test_image_target_referers_for_whitelisted_cdns(url, referer):
+    host, actual = image_proxy.image_target(url)
+    assert host == urlsplit(url).hostname and actual == referer
 
 
 @pytest.mark.parametrize("url", [

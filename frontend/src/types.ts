@@ -18,6 +18,7 @@ export const channelTypes = {
   telegram: 'Telegram', kook: 'KOOK', webhook: '通用 Webhook', smtp: 'SMTP 邮件',
 } as const
 export type ChannelType = keyof typeof channelTypes
+export type MessageStyle = 'card' | 'text'
 
 export const eventNames = {
   stream_online: '开播', stream_offline: '下播', title_changed: '标题变更', monitor_alert: '监控异常', test: '测试',
@@ -85,7 +86,12 @@ export interface Channel {
   type: ChannelType
   enabled: boolean
   events: EventType[]
-  config: Record<string, unknown>
+  config: ChannelConfig
+}
+
+export interface ChannelConfig {
+  message_style?: MessageStyle
+  [key: string]: unknown
 }
 
 export interface Delivery {

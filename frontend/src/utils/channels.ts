@@ -3,6 +3,7 @@ import type { ChannelType } from '../types'
 const WECOM_USER_ID = /^[A-Za-z0-9_.@-]+$/
 const POSITIVE_ID = /^[1-9]\d*$/
 const LOG_EVENT_TYPES = new Set(['stream_online', 'stream_offline', 'title_changed', 'monitor_alert', 'test'])
+export const KOOK_CHANNEL_ID_ERROR = 'KOOK 频道 ID 必须为 1-20 位纯数字；请开启 KOOK 开发者模式，右键目标文字频道复制纯数字 ID'
 
 export interface LogFilters {
   channelId: string
@@ -14,6 +15,11 @@ export interface LogFilters {
 export interface WecomAppValidationOptions {
   enabled?: boolean
   secretConfigured?: boolean
+}
+
+export interface KookValidationOptions {
+  enabled?: boolean
+  apiBaseConfigured?: boolean
 }
 
 export function channelTypeForKey(
@@ -70,6 +76,34 @@ export function validApiBaseUrl(value: unknown): boolean {
   } catch {
     return false
   }
+}
+
+export function validKookChannelId(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9]{1,20}$/.test(value.trim())
+}
+
+export function normalizeKookConfig(config: Record<string, unknown>): Record<string, unknown> {
+  return {
+    bot_token: typeof config.bot_token === 'string' ? config.bot_token.trim() : config.bot_token,
+    channel_id: typeof config.channel_id === 'string' ? config.channel_id.trim() : config.channel_id,
+    api_base_url: typeof config.api_base_url === 'string' ? config.api_base_url.trim() : '',
+  }
+}
+
+export function kookConfigError(
+  config: Record<string, unknown>,
+  options: KookValidationOptions = {},
+): string | null {
+  const enabled = options.enabled ?? true
+  const channelId = typeof config.channel_id === 'string' ? config.channel_id.trim() : ''
+  if ((enabled || channelId) && !validKookChannelId(channelId)) return KOOK_CHANNEL_ID_ERROR
+  if (options.apiBaseConfigured) return null
+  const apiBase = typeof config.api_base_url === 'string' ? config.api_base_url.trim() : ''
+  if (apiBase && !validApiBaseUrl(apiBase)) return 'KOOK API 地址必须为有效的 HTTP 或 HTTPS URL'
+  if (apiBase && /\/message\/create\/?$/.test(new URL(apiBase).pathname)) {
+    return 'KOOK API 地址请填写到 /api/v3，不要填写 /message/create'
+  }
+  return null
 }
 
 export function normalizeWecomAppConfig(config: Record<string, unknown>): Record<string, unknown> {

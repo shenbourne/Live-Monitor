@@ -5,6 +5,8 @@ import { channelTypes, eventNames, type Channel, type ChannelType, type EventTyp
 import {
   channelTypeForKey,
   channelTypeOptionDisabled,
+  kookConfigError,
+  normalizeKookConfig,
   normalizeWecomAppConfig,
   wecomAppError,
 } from '../utils/channels'
@@ -15,8 +17,11 @@ interface Field {
   label: string
   kind?: 'secret' | 'number' | 'check' | 'json' | 'template'
   options?: string[]
+  optionLabels?: Record<string, string>
   required?: boolean
   placeholder?: string
+  hint?: string
+  clearable?: boolean
   min?: number
   max?: number
 }
@@ -24,33 +29,45 @@ interface Field {
 const webhook: Field = { key: 'webhook_url', label: 'Webhook URL', kind: 'secret', required: true }
 const secret: Field = { key: 'secret', label: '加签密钥', kind: 'secret' }
 const fields: Record<ChannelType, Field[]> = {
-  wecom: [webhook],
+  wecom: [webhook, { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } }],
   wecom_app: [
     { key: 'corp_id', label: 'CorpID', required: true },
     { key: 'agent_id', label: 'AgentID', kind: 'number', required: true, min: 1 },
     { key: 'secret', label: '应用 Secret', kind: 'secret', required: true },
     { key: 'user_id', label: '接收成员 UserID', required: true, placeholder: '@all 或 userid1|userid2' },
     {
-      key: 'api_base_url', label: '代理地址 / API Base URL', kind: 'secret',
+      key: 'api_base_url', label: '代理地址 / API Base URL', kind: 'secret', clearable: true,
       placeholder: '默认 https://qyapi.weixin.qq.com',
+      hint: '清空“已配置”并保存可恢复官方地址，不影响其他已保存凭据。',
     },
+    { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } },
   ],
-  feishu: [webhook, secret],
-  dingtalk: [webhook, secret],
+  feishu: [webhook, secret, { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } }],
+  dingtalk: [webhook, secret, { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } }],
   telegram: [
     { key: 'bot_token', label: 'Bot Token', kind: 'secret', required: true },
     { key: 'chat_id', label: 'Chat ID', required: true },
-    { key: 'api_base_url', label: '自定义 API Base URL', kind: 'secret' },
+    {
+      key: 'api_base_url', label: '自定义 API Base URL', kind: 'secret', clearable: true,
+      placeholder: '留空使用 Telegram 官方 API',
+      hint: '清空“已配置”并保存可恢复官方地址，不影响其他已保存凭据。',
+    },
     { key: 'include_cover', label: '优先发送直播封面', kind: 'check' },
     { key: 'link_preview', label: '显示链接预览', kind: 'check' },
+    { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } },
   ],
   kook: [
     { key: 'bot_token', label: 'Bot Token', kind: 'secret', required: true },
-    { key: 'channel_id', label: '频道 ID', required: true },
     {
-      key: 'api_base_url', label: '自定义 API Base URL', kind: 'secret',
-      placeholder: '默认 https://www.kookapp.cn/api/v3',
+      key: 'channel_id', label: '频道 ID', required: true, placeholder: '例如：1234567890123456789',
+      hint: '开启 KOOK 开发者模式，右键目标文字频道复制纯数字 ID；不要填写频道链接或 (chn)...(chn) 提及。',
     },
+    {
+      key: 'api_base_url', label: '自定义 API Base URL', kind: 'secret', clearable: true,
+      placeholder: '留空默认 https://www.kookapp.cn/api/v3，不要填写 /message/create',
+      hint: '清空“已配置”并保存可恢复默认地址，不影响其他已保存凭据。',
+    },
+    { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } },
   ],
   webhook: [
     webhook,
@@ -66,6 +83,7 @@ const fields: Record<ChannelType, Field[]> = {
     { key: 'password', label: '密码', kind: 'secret' },
     { key: 'from_address', label: '发件地址', required: true },
     { key: 'recipients', label: '收件地址（逗号分隔）', required: true },
+    { key: 'message_style', label: '消息样式', options: ['card', 'text'], optionLabels: { card: '卡片（推荐）', text: '纯文本' } },
   ],
 }
 
@@ -106,7 +124,9 @@ function reset() {
     if (field.kind === 'check') values.value[field.key] = typeof existing === 'boolean' ? existing : field.key === 'link_preview'
     else if (field.options) values.value[field.key] = typeof existing === 'string' ? existing : field.options[0]
     else if (field.kind === 'number') values.value[field.key] = typeof existing === 'number' ? existing : ''
-    else if (field.kind === 'secret' || field.kind === 'json' || field.kind === 'template') values.value[field.key] = ''
+    else if (field.kind === 'secret' || field.kind === 'json' || field.kind === 'template') {
+      values.value[field.key] = field.clearable && typeof existing === 'string' ? existing : ''
+    }
     else values.value[field.key] = typeof existing === 'string' ? existing : ''
   }
 }
@@ -165,6 +185,17 @@ async function save() {
     config = normalizeWecomAppConfig(config)
     const secretConfigured = configuredValue('secret')
     const problem = wecomAppError(config, { enabled: enabled.value, secretConfigured })
+    if (problem) {
+      error.value = problem
+      return
+    }
+  }
+  if (type.value === 'kook') {
+    config = normalizeKookConfig(config)
+    const problem = kookConfigError(config, {
+      enabled: enabled.value,
+      apiBaseConfigured: configuredValue('api_base_url') && config.api_base_url === props.channel?.config.api_base_url,
+    })
     if (problem) {
       error.value = problem
       return
@@ -245,7 +276,9 @@ onMounted(() => dialog.value?.showModal())
             <label v-else class="field" :class="{ wide: ['json', 'template'].includes(field.kind || '') }">
               <span>{{ field.label }}</span>
               <select v-if="field.options" v-model="values[field.key]">
-                <option v-for="option in field.options" :key="option">{{ option }}</option>
+                <option v-for="option in field.options" :key="option" :value="option">
+                  {{ field.optionLabels?.[option] ?? option }}
+                </option>
               </select>
               <textarea
                 v-else-if="field.kind === 'json' || field.kind === 'template'"
@@ -269,8 +302,9 @@ onMounted(() => dialog.value?.showModal())
                 :type="field.kind === 'secret' ? 'password' : 'text'"
                 :required="field.required && enabled && !configured(field)"
                 autocomplete="off"
-                :placeholder="configured(field) ? '已配置，留空保持不变' : field.placeholder"
+                :placeholder="configured(field) ? (field.clearable ? '已配置，清空后保存恢复默认' : '已配置，留空保持不变') : field.placeholder"
               >
+              <span v-if="field.hint" class="hint">{{ field.hint }}</span>
             </label>
           </template>
         </div>

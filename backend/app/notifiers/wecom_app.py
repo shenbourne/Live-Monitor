@@ -1,10 +1,15 @@
 import re
+import html
 from dataclasses import dataclass, field
 from hashlib import sha256
 from time import monotonic
 from urllib.parse import urlsplit, urlunsplit
 
-from .base import DeliveryError, Notifier, message_lines, valid_http_url
+from .base import (
+    DeliveryError, Notifier, card_enabled, event_rows, message_lines, truncate_utf8,
+    valid_http_url,
+)
+from .safe_image import trusted_cover_url
 
 DEFAULT_API_BASE_URL = "https://qyapi.weixin.qq.com"
 TOKEN_EXPIRY_MARGIN = 300
@@ -165,12 +170,7 @@ class WecomAppNotifier(Notifier):
         corp_id = corp_id.strip()
         user_id = user_id.strip()
         cache_key = self._cache_key(base_url, corp_id, agent_id, secret)
-        body = {
-            "touser": user_id,
-            "agentid": agent_id,
-            "msgtype": "text",
-            "text": {"content": "\n".join(message_lines(event))},
-        }
+        body = self._build_body(config, event, user_id, agent_id)
         token = await self._token_for(client, cache_key, base_url, corp_id, secret)
         errcode = await self._send_message(client, base_url, token, body)
         if errcode != 0:
@@ -180,3 +180,44 @@ class WecomAppNotifier(Notifier):
             if errcode != 0:
                 self._tokens.pop(cache_key, None)
                 raise DeliveryError("通知服务拒绝了请求，请检查渠道配置")
+
+    @staticmethod
+    def _build_body(config, event, user_id, agent_id):
+        base = {"touser": user_id, "agentid": agent_id}
+        if not card_enabled(config):
+            return {**base, "msgtype": "text", "text": {"content": "\n".join(message_lines(event))}}
+        rows = event_rows(event)
+        heading = message_lines(event)[0]
+        if valid_http_url(event.room_url):
+            cover = trusted_cover_url(event.cover_url)
+            if cover:
+                description = "\n".join(f"{label}：{value}" for label, value in rows)
+                return {
+                    **base,
+                    "msgtype": "news",
+                    "news": {"articles": [{
+                        "title": truncate_utf8(f"{heading}｜{event.alias or event.streamer_name or '直播通知'}", 128),
+                        "description": truncate_utf8(description, 512),
+                        "url": event.room_url,
+                        "picurl": cover,
+                    }]},
+                }
+            gray = " / ".join(
+                html.escape(str(value)) for label, value in rows
+                if label in {"平台", "时间"} and value
+            )
+            normal = " · ".join(
+                html.escape(str(value)) for label, value in rows
+                if label in {"主播", "标题", "分区"} and value
+            )
+            return {
+                **base,
+                "msgtype": "textcard",
+                "textcard": {
+                    "title": truncate_utf8(heading, 64),
+                    "description": f'<div class="gray">{gray}</div><div class="normal">{normal}</div>',
+                    "url": event.room_url,
+                    "btntxt": "进入直播间",
+                },
+            }
+        return {**base, "msgtype": "text", "text": {"content": "\n".join(message_lines(event))}}

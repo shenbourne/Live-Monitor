@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 from unittest.mock import MagicMock
 
 import httpx
@@ -12,7 +13,7 @@ from app.db import Database
 from app.models import ChannelType, EventType, Platform, utc_now
 from app.notifiers.base import DeliveryError, NotificationEvent, message_lines
 from app.notifiers.dispatcher import NOTIFIERS, NotificationDispatcher, store_config
-from app.notifiers.kook import KookNotifier
+from app.notifiers.kook import KOOK_CHANNEL_ID_ERROR, KookNotifier
 from app.notifiers.smtp import SmtpNotifier
 from app.notifiers.wecom_app import WecomAppNotifier
 
@@ -41,6 +42,7 @@ async def test_payloads(tmp_path, kind, event):
         "webhook_url": "https://example.invalid/path?key=private",
         "secret": "test-signing-secret", "bot_token": "1:token", "chat_id": "123",
         "api_base_url": "https://example.invalid/telegram", "include_cover": kind == "telegram_photo",
+        "message_style": "text",
         "json_template": '{"title":"{{title}}","whole":{{title}},"room":"前缀 {{room_url}}"}',
     })
 
@@ -60,7 +62,7 @@ async def test_payloads(tmp_path, kind, event):
         elif kind.startswith("telegram"):
             assert request.url.path.startswith("/telegram/bot1:token/")
             if kind == "telegram_photo":
-                assert request.url.path.endswith("/sendPhoto") and payload["photo"] == event.cover_url
+                assert request.url.path.endswith("/sendMessage") and "text" in payload
             else:
                 assert request.url.path.endswith("/sendMessage") and "text" in payload
         else:
@@ -145,6 +147,43 @@ async def test_routing(tmp_path, event):
         assert paths == ["/one", "/two"]
 
 
+async def test_kook_default_card_payload_structure(event):
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"code": 0, "message": "success"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await KookNotifier().send(
+            client, {"bot_token": "kook-test-token", "channel_id": "123456"}, event,
+        )
+    body, = requests
+    assert body["type"] == 10 and isinstance(body["content"], str)
+    cards = json.loads(body["content"])
+    assert isinstance(cards, list) and len(cards) == 1
+    card = cards[0]
+    assert card["type"] == "card" and card["theme"] == "success" and card["size"] == "lg"
+    assert set(card) == {"type", "theme", "size", "modules"}
+    assert [module["type"] for module in card["modules"]] == ["header", "section", "action-group"]
+    assert card["modules"][0] == {
+        "type": "header",
+        "text": {"type": "plain-text", "content": "主播开播"},
+    }
+    assert card["modules"][1]["text"]["type"] == "kmarkdown"
+    assert card["modules"][1]["text"]["content"]
+    assert card["modules"][2] == {
+        "type": "action-group",
+        "elements": [{
+            "type": "button",
+            "theme": "primary",
+            "value": event.room_url,
+            "click": "link",
+            "text": {"type": "plain-text", "content": "进入直播间"},
+        }],
+    }
+
+
 @pytest.mark.parametrize(("token", "base", "expected_url"), [
     ("mock-kook-token", None, "https://www.kookapp.cn/api/v3/message/create"),
     ("Bot mock-kook-token", "https://proxy.example.invalid/kook/api/v3/",
@@ -156,7 +195,7 @@ async def test_routing(tmp_path, event):
 async def test_kook_payload_and_bot_prefix(tmp_path, event, token, base, expected_url):
     db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
     await db.init()
-    config = {"bot_token": token, "channel_id": "channel-123"}
+    config = {"bot_token": token, "channel_id": "123456", "message_style": "text"}
     if base:
         config["api_base_url"] = base
     await add_channel(db, box, "kook", config)
@@ -174,16 +213,19 @@ async def test_kook_payload_and_bot_prefix(tmp_path, event, token, base, expecte
     assert request.headers["authorization"] == "Bot mock-kook-token"
     assert json.loads(request.content) == {
         "type": 9,
-        "target_id": "channel-123",
+        "target_id": "123456",
         "content": "\n".join(message_lines(event)),
     }
 
 
 @pytest.mark.parametrize(("response", "message"), [
-    (httpx.Response(200, json={"code": 1, "message": "denied"}), "通知服务拒绝了请求，请检查渠道配置"),
+    (httpx.Response(200, json={"code": 1, "message": "denied"}), "KOOK 返回错误（code=1: denied）"),
     (httpx.Response(200, json={"code": False}), "通知服务拒绝了请求，请检查渠道配置"),
     (httpx.Response(200, json=[]), "通知服务返回了无法识别的结果"),
     (httpx.Response(200, text="not-json"), "通知服务返回了无法识别的结果"),
+    (httpx.Response(200, json={"message": "denied"}), "通知服务拒绝了请求，请检查渠道配置"),
+    (httpx.Response(400, json={"code": 40000}), "通知服务返回 HTTP 400"),
+    (httpx.Response(400, text="not-json"), "通知服务返回 HTTP 400"),
     (httpx.Response(302, headers={"Location": "https://example.invalid/redirect"}), "通知服务返回 HTTP 302"),
 ])
 async def test_kook_delivery_errors(event, response, message):
@@ -194,29 +236,79 @@ async def test_kook_delivery_errors(event, response, message):
         return response
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(DeliveryError, match=f"^{message}$"):
+        with pytest.raises(DeliveryError, match=f"^{re.escape(message)}$"):
             await KookNotifier().send(
-                client, {"bot_token": "Bot mock-kook-token", "channel_id": "channel-123"}, event,
+                client, {"bot_token": "Bot mock-kook-token", "channel_id": "123456", "message_style": "text"}, event,
             )
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("config", [
-    {"bot_token": "", "channel_id": "channel-123"},
-    {"bot_token": "Bot ", "channel_id": "channel-123"},
-    {"bot_token": "bad token", "channel_id": "channel-123"},
-    {"bot_token": "Bot\nmock-token", "channel_id": "channel-123"},
-    {"bot_token": "mock-kook-token", "channel_id": "   "},
-    {"bot_token": "mock-kook-token", "channel_id": "123 456"},
-    {"bot_token": "mock-kook-token", "channel_id": "channel-123", "api_base_url": "file:///etc/passwd"},
+@pytest.mark.parametrize(("config", "message"), [
+    ({"bot_token": "", "channel_id": "123456"}, "KOOK Bot Token 无效"),
+    ({"bot_token": "Bot ", "channel_id": "123456"}, "KOOK Bot Token 无效"),
+    ({"bot_token": "bad token", "channel_id": "123456"}, "KOOK Bot Token 无效"),
+    ({"bot_token": "Bot\nmock-token", "channel_id": "123456"}, "KOOK Bot Token 无效"),
+    ({"bot_token": "mock-kook-token", "channel_id": "   "}, KOOK_CHANNEL_ID_ERROR),
+    ({"bot_token": "mock-kook-token", "channel_id": "123 456"}, KOOK_CHANNEL_ID_ERROR),
+    ({"bot_token": "mock-kook-token", "channel_id": "channel-123"}, KOOK_CHANNEL_ID_ERROR),
+    ({"bot_token": "mock-kook-token", "channel_id": "123456", "api_base_url": "file:///etc/passwd"},
+     "KOOK API 地址无效"),
 ])
-async def test_kook_rejects_invalid_local_config(event, config):
+async def test_kook_rejects_invalid_local_config(event, config, message):
     def fail(request):
         pytest.fail("invalid KOOK config must not issue a network request")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(fail)) as client:
-        with pytest.raises(DeliveryError, match="KOOK API 地址、Bot Token 或频道 ID 无效"):
+        with pytest.raises(DeliveryError, match=f"^{re.escape(message)}$"):
             await KookNotifier().send(client, config, event)
+
+
+@pytest.mark.parametrize(("status", "code", "message"), [
+    (400, 40000, "invalid channel"),
+    (401, 40100, "unauthorized"),
+    (403, 40300, "forbidden"),
+])
+async def test_kook_http_errors_expose_business_code_and_message(event, status, code, message):
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(status, json={"code": code, "message": message})
+    )) as client:
+        with pytest.raises(DeliveryError) as caught:
+            await KookNotifier().send(
+                client, {"bot_token": "mock-kook-token", "channel_id": "123456", "message_style": "text"}, event,
+            )
+    assert str(caught.value) == f"通知服务返回 HTTP {status}（KOOK code={code}: {message}）"
+
+
+async def test_kook_error_message_is_truncated_and_control_characters_are_removed(event):
+    response = httpx.Response(200, json={"code": 40000, "message": "bad\n" + "x" * 300})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: response)) as client:
+        with pytest.raises(DeliveryError) as caught:
+            await KookNotifier().send(
+                client, {"bot_token": "mock-kook-token", "channel_id": "123456", "message_style": "text"}, event,
+            )
+    message = str(caught.value)
+    assert message.startswith("KOOK 返回错误（code=40000: bad x")
+    assert message.endswith("…）") and "\n" not in message and len(message) <= 200
+
+
+async def test_kook_error_message_redacts_tokens_urls_authorization_and_cookies(event):
+    token = "mock-kook-token"
+    response = httpx.Response(400, json={
+        "code": 40000,
+        "message": (
+            f"token={token} https://user:pass@example.invalid/path?access_token=abc "
+            "Authorization: Bot another-secret Cookie: session=secret"
+        ),
+    })
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: response)) as client:
+        with pytest.raises(DeliveryError) as caught:
+            await KookNotifier().send(
+                client, {"bot_token": token, "channel_id": "123456", "message_style": "text"}, event,
+            )
+    message = str(caught.value)
+    assert "code=40000" in message and "[敏感信息已隐藏]" in message
+    for sensitive in (token, "example.invalid", "another-secret", "session=secret", "access_token=abc"):
+        assert sensitive not in message
 
 
 async def test_kook_redirect_is_not_followed(tmp_path, event):
@@ -225,7 +317,7 @@ async def test_kook_redirect_is_not_followed(tmp_path, event):
 
     db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
     await db.init()
-    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "channel-123"})
+    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "123456", "message_style": "text"})
     seen = []
 
     def handler(request):
@@ -248,7 +340,7 @@ async def test_kook_timeout_maps_to_existing_delivery_error(tmp_path, event):
 
     db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
     await db.init()
-    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "channel-123"})
+    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "123456", "message_style": "text"})
     seen = []
 
     def handler(request):
@@ -265,11 +357,31 @@ async def test_kook_timeout_maps_to_existing_delivery_error(tmp_path, event):
     assert "mock-kook-token" not in json.dumps(logs)
 
 
+async def test_kook_business_error_is_saved_in_delivery_logs(tmp_path, event):
+    async def sleep(delay):
+        return None
+
+    db, box = Database(tmp_path / "test.db"), SecretBox(tmp_path)
+    await db.init()
+    await add_channel(db, box, "kook", {"bot_token": "mock-kook-token", "channel_id": "123456", "message_style": "text"})
+
+    def handler(request):
+        return httpx.Response(400, json={"code": 40000, "message": "invalid channel"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result, = await NotificationDispatcher(db, box, client, sleep_fn=sleep).dispatch(event)
+    expected = "通知服务返回 HTTP 400（KOOK code=40000: invalid channel）"
+    assert result.success is False and result.attempts == 3 and result.error_message == expected
+    logs = await db.fetchall("SELECT * FROM notification_logs ORDER BY id")
+    assert [log["error_message"] for log in logs] == [expected] * 3
+
+
 WECOM_APP_CONFIG = {
     "corp_id": "ww-test-corp",
     "agent_id": 1000002,
     "secret": "mock-wecom-app-secret",
     "user_id": "alice|bob",
+    "message_style": "text",
 }
 
 

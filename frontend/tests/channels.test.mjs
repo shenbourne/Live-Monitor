@@ -6,12 +6,16 @@ import {
   channelTypeForKey,
   channelTypeOptionDisabled,
   hasLogFilters,
+  KOOK_CHANNEL_ID_ERROR,
+  kookConfigError,
   logCountLabel,
   logFilterQuery,
+  normalizeKookConfig,
   normalizeWecomAppConfig,
   parseLogTotal,
   validAgentId,
   validApiBaseUrl,
+  validKookChannelId,
   validWecomUserId,
   wecomAppError,
 } from '../src/utils/channels.ts'
@@ -180,7 +184,7 @@ test('channel type pills wrap on narrow screens and share platform picker visual
 test('channel modal exposes KOOK bot token, channel id, and optional base url', () => {
   const block = modal.match(/\n\s*kook:\s*\[([\s\S]*?)\n\s*\],/)?.[1] ?? ''
   const fields = [...block.matchAll(/\{\s*key:[\s\S]*?\}/g)].map(match => match[0].replace(/\s+/g, ' '))
-  assert.equal(fields.length, 3)
+  assert.equal(fields.length, 4)
 
   assert.match(fields[0], /key: 'bot_token'/)
   assert.match(fields[0], /label: 'Bot Token'/)
@@ -194,15 +198,68 @@ test('channel modal exposes KOOK bot token, channel id, and optional base url', 
   assert.match(fields[2], /key: 'api_base_url'/)
   assert.match(fields[2], /label: '自定义 API Base URL'/)
   assert.match(fields[2], /kind: 'secret'/)
-  assert.match(fields[2], /placeholder: '默认 https:\/\/www\.kookapp\.cn\/api\/v3'/)
+  assert.match(fields[2], /placeholder: '留空默认 https:\/\/www\.kookapp\.cn\/api\/v3，不要填写 \/message\/create'/)
+  assert.match(fields[2], /clearable: true/)
   assert.doesNotMatch(fields[2], /required: true/)
-  assert.match(modal, /configured\(field\) \? '已配置，留空保持不变' : field\.placeholder/)
+  assert.match(fields[3], /key: 'message_style'/)
+  assert.match(fields[3], /label: '消息样式'/)
+  assert.match(fields[3], /options: \['card', 'text'\]/)
+  assert.match(fields[3], /card: '卡片（推荐）'/)
+  assert.match(fields[1], /开发者模式/)
+  assert.match(fields[1], /\(chn\)\.\.\.\(chn\)/)
+  assert.match(modal, /field\.clearable \? '已配置，清空后保存恢复默认' : '已配置，留空保持不变'/)
+  assert.match(modal, /config = normalizeKookConfig\(config\)/)
+  assert.match(modal, /kookConfigError\(config, \{/)
+})
+
+test('KOOK config validators accept numeric IDs and reject links, mentions, and malformed values', () => {
+  for (const value of ['1', '123456', ' 12345678901234567890 ', '000123']) {
+    assert.equal(validKookChannelId(value), true)
+  }
+  for (const value of [
+    '', '   ', 'https://kookapp.cn/channels/123456', '(chn)123456(chn)', 'channel-123', '123 456',
+    '１２３４５６', '123456789012345678901', 123456, null, undefined,
+  ]) {
+    assert.equal(validKookChannelId(value), false)
+  }
+
+  assert.deepEqual(normalizeKookConfig({
+    bot_token: ' mock-token ', channel_id: ' 123456 ', api_base_url: ' https://proxy.example.com/kook/api/v3 ',
+  }), {
+    bot_token: 'mock-token', channel_id: '123456', api_base_url: 'https://proxy.example.com/kook/api/v3',
+  })
+  assert.equal(kookConfigError({ channel_id: '123456', api_base_url: '' }), null)
+  assert.equal(kookConfigError({ channel_id: '(chn)123456(chn)' }), KOOK_CHANNEL_ID_ERROR)
+  assert.equal(kookConfigError({ channel_id: '' }, { enabled: false }), null)
+  assert.equal(
+    kookConfigError({ channel_id: '123456', api_base_url: 'ftp://proxy.example.com' }),
+    'KOOK API 地址必须为有效的 HTTP 或 HTTPS URL',
+  )
+  assert.equal(
+    kookConfigError({ channel_id: '123456', api_base_url: 'https://www.kookapp.cn/api/v3/message/create' }),
+    'KOOK API 地址请填写到 /api/v3，不要填写 /message/create',
+  )
+  assert.equal(
+    kookConfigError(
+      { channel_id: '123456', api_base_url: '已配置 (****)' },
+      { apiBaseConfigured: true },
+    ),
+    null,
+  )
+})
+
+test('Telegram API base URL is explicitly clearable like KOOK and WeCom app', () => {
+  const block = modal.match(/\n\s*telegram:\s*\[([\s\S]*?)\n\s*\],/)?.[1] ?? ''
+  const apiBase = block.match(/\{\s*key: 'api_base_url'[\s\S]*?\}/)?.[0] ?? ''
+  assert.match(apiBase, /clearable: true/)
+  assert.match(apiBase, /留空使用 Telegram 官方 API/)
+  assert.match(modal, /field\.clearable && typeof existing === 'string' \? existing : ''/)
 })
 
 test('channel modal exposes WeCom app fields, validation, and submit normalization', () => {
   const block = modal.match(/\n\s*wecom_app:\s*\[([\s\S]*?)\n\s*\],/)?.[1] ?? ''
   const fields = [...block.matchAll(/\{\s*key:[\s\S]*?\}/g)].map(match => match[0].replace(/\s+/g, ' '))
-  assert.equal(fields.length, 5)
+  assert.equal(fields.length, 6)
 
   assert.match(fields[0], /key: 'corp_id'/)
   assert.match(fields[0], /label: 'CorpID'/)
@@ -227,8 +284,12 @@ test('channel modal exposes WeCom app fields, validation, and submit normalizati
   assert.match(fields[4], /key: 'api_base_url'/)
   assert.match(fields[4], /label: '代理地址 \/ API Base URL'/)
   assert.match(fields[4], /kind: 'secret'/)
+  assert.match(fields[4], /clearable: true/)
   assert.match(fields[4], /placeholder: '默认 https:\/\/qyapi\.weixin\.qq\.com'/)
   assert.doesNotMatch(fields[4], /required: true/)
+  assert.match(fields[5], /key: 'message_style'/)
+  assert.match(fields[5], /options: \['card', 'text'\]/)
+  assert.match(fields[5], /card: '卡片（推荐）'/)
 
   const saveBlock = modal.match(/async function save\(\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
   assert.match(saveBlock, /if \(type\.value === 'wecom_app'\)/)
@@ -242,6 +303,19 @@ test('channel modal exposes WeCom app fields, validation, and submit normalizati
   assert.match(modal, /自建应用需将接收成员加入可见范围/)
   assert.match(modal, /仅用微信接收时请开启微信插件/)
   assert.match(modal, /代理地址留空直连官方接口，填写时请使用可信的固定出口代理/)
+})
+
+test('all rich-media channels expose a card-first message style selector', () => {
+  const richMediaTypes = ['wecom', 'wecom_app', 'feishu', 'dingtalk', 'telegram', 'kook', 'smtp']
+  for (const type of richMediaTypes) {
+    const block = modal.match(new RegExp(`\\n\\s*${type}:\\s*\\[([\\s\\S]*?)\\n\\s*\\],`))?.[1] ?? ''
+    const field = block.match(/\{\s*key: 'message_style'[\s\S]*?\}/)?.[0] ?? ''
+    assert.ok(field, `${type} should expose message_style`)
+    assert.match(field, /options: \['card', 'text'\]/)
+    assert.match(field, /optionLabels: \{ card: '卡片（推荐）', text: '纯文本' \}/)
+  }
+  assert.match(modal, /else if \(field\.options\) values\.value\[field\.key\] = typeof existing === 'string' \? existing : field\.options\[0\]/)
+  assert.match(modal, /values\.value = \{\}/)
 })
 
 test('wecom app utility validators enforce supported formats', () => {
@@ -539,6 +613,8 @@ test('channels view exposes delivery log filters, clear action, and filtered emp
   }
   assert.match(view, /log\.status === 'success' \? 'live' : 'danger'/)
   assert.match(view, /eventNames\[log\.event_type\]/)
+  assert.match(view, /delivery\.error_message/)
+  assert.match(view, /<td class="hint">\{\{ log\.error_message \|\| '—' \}\}<\/td>/)
 })
 
 test('delivery log filter bar wraps on narrow screens and client exposes response headers', () => {

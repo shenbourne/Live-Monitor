@@ -14,7 +14,7 @@ from ..auth import SIGNED_IMAGE_ROUTE
 router = APIRouter()
 IMAGE_LIMIT = 5 * 1024 * 1024
 SIGNATURE_AGE = 15 * 60
-FETCH_TIMEOUT = 10
+FETCH_TIMEOUT = 8
 MAX_URL_LENGTH = 4096
 REFERERS = {
     "hdslb.com": "https://live.bilibili.com/",
@@ -23,6 +23,12 @@ REFERERS = {
     "douyinpic.com": "https://live.douyin.com/",
     "byteimg.com": "https://live.douyin.com/",
 }
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+IMAGE_ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -82,7 +88,14 @@ async def fetch_image(url, host, referer):
             target = URL(url).copy_with(host=address)
             async with AsyncClient(trust_env=False, follow_redirects=False) as client:
                 async with client.stream(
-                    "GET", target, headers={"Host": host, "Referer": referer, "Accept-Encoding": "identity"},
+                    "GET", target, headers={
+                        "Host": host,
+                        "User-Agent": BROWSER_USER_AGENT,
+                        "Accept": IMAGE_ACCEPT,
+                        "Accept-Language": IMAGE_ACCEPT_LANGUAGE,
+                        "Referer": referer,
+                        "Accept-Encoding": "identity",
+                    },
                     extensions={"sni_hostname": host},
                 ) as upstream:
                     if 300 <= upstream.status_code < 400:

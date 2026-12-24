@@ -9,6 +9,7 @@ from .base import NotificationEvent, public_error
 from .dingtalk import DingtalkNotifier
 from .feishu import FeishuNotifier
 from .kook import KookNotifier
+from .safe_image import cover_cache_scope
 from .smtp import SmtpNotifier
 from .telegram import TelegramNotifier
 from .webhook import WebhookNotifier
@@ -16,6 +17,7 @@ from .wecom import WecomNotifier
 from .wecom_app import WecomAppNotifier
 
 SECRET_FIELDS = frozenset({"webhook_url", "secret", "bot_token", "password", "api_base_url", "headers", "json_template"})
+CLEARABLE_SECRET_FIELDS = frozenset({"api_base_url"})
 NOTIFIERS = {
     ChannelType.WECOM: WecomNotifier(), ChannelType.WECOM_APP: WecomAppNotifier(),
     ChannelType.FEISHU: FeishuNotifier(), ChannelType.DINGTALK: DingtalkNotifier(),
@@ -28,6 +30,9 @@ def store_config(box, incoming, old=None):
     result = dict(old or {})
     for key, value in incoming.items():
         if key in SECRET_FIELDS:
+            if key in CLEARABLE_SECRET_FIELDS and isinstance(value, str) and not value.strip():
+                result.pop(key, None)
+                continue
             if isinstance(value, (str, type(None))) and box.is_masked_or_empty(value):
                 continue
             result[key] = box.encrypt(json.dumps(value, ensure_ascii=False))
@@ -72,9 +77,10 @@ class NotificationDispatcher:
                 "SELECT channel_id FROM streamer_channels WHERE streamer_id=?", (event.streamer_id,)
             )}
         channels = await self.db.fetchall("SELECT * FROM notification_channels WHERE enabled=1 ORDER BY id")
-        return await asyncio.gather(*(self.deliver(channel, event) for channel in channels if (
-            (not bindings or channel["id"] in bindings) and event.event_type in json.loads(channel["events"])
-        )))
+        with cover_cache_scope():
+            return await asyncio.gather(*(self.deliver(channel, event) for channel in channels if (
+                (not bindings or channel["id"] in bindings) and event.event_type in json.loads(channel["events"])
+            )))
 
     async def send_test(self, channel_id: int) -> DeliveryResult:
         channel = await self.db.fetchone("SELECT * FROM notification_channels WHERE id=?", (channel_id,))
