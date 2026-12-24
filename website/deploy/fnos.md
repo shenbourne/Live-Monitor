@@ -18,7 +18,7 @@ Live Monitor 提供面向 **飞牛 fnOS** 的原生应用包（`.fpk`），支�
 
 ### 方式一：通过 FnDepot 安装
 
-在 fnOS 中接入 [FnDepot](https://github.com/shenbourne/FnDepot) 应用源，搜索「直播监控」或 `live-monitor` 直接安装。
+在 fnOS 中接入 [FnDepot](https://github.com/shenbourne/fnOS-Appstore) 应用源，搜索「直播监控」或 `live-monitor` 直接安装。
 
 ### 方式二：手动上传 `.fpk` 安装
 

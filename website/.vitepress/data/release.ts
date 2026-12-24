@@ -32,7 +32,7 @@ export const RELEASE = {
     releases: 'https://github.com/shenbourne/Live-Monitor/releases',
     tags: 'https://github.com/shenbourne/Live-Monitor/tags',
     dockerHub: 'https://hub.docker.com/r/shenbourne/live-monitor',
-    fnDepot: 'https://github.com/shenbourne/FnDepot',
+    fnDepot: 'https://github.com/shenbourne/fnOS-Appstore',
   },
 } as const
 
