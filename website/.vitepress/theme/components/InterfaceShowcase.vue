@@ -398,8 +398,11 @@ onBeforeUnmount(() => {
       <div class="lm-wrap is-grid">
         <!-- Left: narrative + scroll-linked steps -->
         <div class="is-side">
-          <h2 class="lm-title">三种核心视图，<br />随滚轮依次展开</h2>
-          <p class="lm-sub">
+          <h2 class="lm-title is-heading">
+            <span class="is-heading-line">三种核心视图，</span>
+            <span class="is-heading-line">随滚轮依次展开</span>
+          </h2>
+          <p class="lm-sub is-lead">
             从实时直播卡片，到多主播开播甘特图，再到单主播日历热力图与跨午夜历史列表，继续向下滚动切换界面。
           </p>
 
@@ -699,19 +702,35 @@ onBeforeUnmount(() => {
 
 .is-grid {
   display: grid;
-  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
-  gap: clamp(24px, 3.8vw, 52px);
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 44px);
   align-items: center;
 }
 
 /* Left column */
 .is-side {
   display: grid;
-  gap: 18px;
+  gap: 16px;
+}
+
+.is-heading {
+  font-size: clamp(30px, 3.2vw, 44px);
+  line-height: 1.16;
+}
+
+.is-heading-line {
+  display: block;
+  white-space: nowrap;
+}
+
+.is-lead {
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 1.68;
 }
 
 .is-steps {
-  margin-top: 10px;
+  margin-top: 8px;
   display: grid;
   gap: 8px;
 }
@@ -742,27 +761,27 @@ onBeforeUnmount(() => {
 
 .is-step-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
 }
 
 .is-step-num {
   font-family: var(--lm-mono);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   opacity: 0.72;
 }
 
 .is-step-title {
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .is-step-desc {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.62;
+  font-size: 16px;
+  line-height: 1.68;
   opacity: 0.9;
 }
 
@@ -1663,6 +1682,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 600px) {
+  .is-heading-line {
+    white-space: normal;
+  }
+
   .iv-card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
