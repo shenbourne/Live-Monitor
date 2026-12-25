@@ -14,21 +14,57 @@ const { isDark } = useData()
 const accentStep = ref<AccentStep>('indigo')
 const activeSection = ref<SectionId>('top')
 const passedHero = ref(false)
+const mobileMenuOpen = ref(false)
 const previewOverride = ref<'auto' | 'light' | 'dark'>('auto')
 const lightboxOpen = ref(false)
 const showAllLog = ref(false)
 const heroMonitoring = ref(true)
 
-const docLinks = [
-  { label: '项目简介', link: '/guide/' },
-  { label: '看板与防风控', link: '/guide/usage.html' },
-  { label: 'Docker 部署', link: '/deploy/docker.html' },
-  { label: '飞牛 fnOS', link: '/deploy/fnos.html' },
-  { label: '八类通知渠道', link: '/notifications/' },
-  { label: '企业微信应用', link: '/notifications/wecom-app.html' },
-  { label: '小程序与扩展', link: '/ecosystem/miniprogram.html' },
-  { label: '只读 REST API', link: '/ecosystem/api.html' },
-  { label: '常见问题 FAQ', link: '/faq.html' },
+const topNavLinks = [
+  { label: '指南', link: '/guide/' },
+  { label: '部署', link: '/deploy/docker.html' },
+  { label: '通知渠道', link: '/notifications/' },
+  { label: '生态与API', link: '/ecosystem/miniprogram.html' },
+  { label: '常见问题', link: '/faq.html' },
+]
+
+const sidebarGroups = [
+  {
+    title: '使用指南',
+    items: [
+      { label: '项目简介', link: '/guide/' },
+      { label: '看板、甘特图与防风控', link: '/guide/usage.html' },
+      { label: '数据备份与配置迁移', link: '/guide/backup.html' },
+    ],
+  },
+  {
+    title: '部署与构建',
+    items: [
+      { label: 'Docker Compose 部署', link: '/deploy/docker.html' },
+      { label: '飞牛 fnOS 部署', link: '/deploy/fnos.html' },
+      { label: '源码构建与打包', link: '/deploy/source.html' },
+    ],
+  },
+  {
+    title: '通知渠道',
+    items: [
+      { label: '通知能力总览与封面缓存', link: '/notifications/' },
+      { label: '企业微信应用消息', link: '/notifications/wecom-app.html' },
+      { label: '其他七类通知渠道配置', link: '/notifications/channels.html' },
+    ],
+  },
+  {
+    title: '生态与接口',
+    items: [
+      { label: '微信小程序', link: '/ecosystem/miniprogram.html' },
+      { label: 'Chrome / Edge Cookie 扩展', link: '/ecosystem/extension.html' },
+      { label: '只读 REST API', link: '/ecosystem/api.html' },
+    ],
+  },
+  {
+    title: '故障排查',
+    items: [{ label: '常见问题 FAQ', link: '/faq.html' }],
+  },
 ]
 
 const wordChars = 'LiveMonitor'.split('')
@@ -143,7 +179,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="lm-landing" :data-accent-step="accentStep">
-    <!-- Minimal Top Bar: Left Brand Pill + Right Corner Pills Only -->
+    <!-- Floating Top Bar: Brand + 5 Nav Links + GitHub + Dark Mode -->
     <header class="lm-top">
       <a href="#top" class="lm-brand-pill" aria-label="Live Monitor 回到顶部">
         <img :src="withBase('/favicon.svg')" alt="" width="24" height="24" />
@@ -151,20 +187,23 @@ onBeforeUnmount(() => {
       </a>
 
       <div class="lm-top-right">
-        <a :href="withBase('/guide/')" class="lm-pill-btn">文档</a>
+        <nav class="lm-pill-group" aria-label="主导航">
+          <a v-for="nav in topNavLinks" :key="nav.link" :href="withBase(nav.link)">
+            {{ nav.label }}
+          </a>
+        </nav>
 
         <a
           :href="RELEASE.links.github"
           target="_blank"
           rel="noreferrer"
-          class="lm-pill-btn"
+          class="lm-pill-btn lm-pill-icon"
           aria-label="GitHub 仓库"
           title="GitHub"
         >
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-1.96c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
           </svg>
-          <span class="lm-pill-gh-text">GitHub</span>
         </a>
 
         <button
@@ -182,35 +221,49 @@ onBeforeUnmount(() => {
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
         </button>
+
+        <button
+          type="button"
+          class="lm-pill-btn lm-pill-icon lm-mobile-btn"
+          :aria-expanded="mobileMenuOpen"
+          aria-label="展开导航菜单"
+          @click="mobileMenuOpen = !mobileMenuOpen"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path v-if="!mobileMenuOpen" d="M4 7h16M4 12h16M4 17h16" />
+            <path v-else d="M6 6l12 12M18 6l-12 12" />
+          </svg>
+        </button>
       </div>
     </header>
 
-    <!-- Animated Floating Left Directory (hidden on Hero, glides in below Hero) -->
-    <aside class="lm-side-dir" :class="{ 'is-shown': passedHero }" aria-label="主页与文档目录">
-      <div class="lm-dir-group">
-        <div class="lm-dir-heading">本页章节</div>
-        <a
-          v-for="item in railItems"
-          :key="item.id"
-          :href="`#${item.id}`"
-          class="lm-dir-link"
-          :class="{ 'is-current': activeSection === item.id }"
-        >
-          {{ item.label }}
-        </a>
-      </div>
-      <div class="lm-dir-divider"></div>
-      <div class="lm-dir-group">
-        <div class="lm-dir-heading">使用文档</div>
-        <a
-          v-for="doc in docLinks"
-          :key="doc.link"
-          :href="withBase(doc.link)"
-          class="lm-dir-link"
-        >
-          {{ doc.label }}
-        </a>
-      </div>
+    <div v-if="mobileMenuOpen" class="lm-mobile-sheet">
+      <a
+        v-for="nav in topNavLinks"
+        :key="nav.link"
+        :href="withBase(nav.link)"
+        @click="mobileMenuOpen = false"
+      >
+        {{ nav.label }} <span>→</span>
+      </a>
+    </div>
+
+    <!-- Animated Floating Left Docs Directory (matches docs sidebar, hidden on Hero) -->
+    <aside class="lm-side-dir" :class="{ 'is-shown': passedHero }" aria-label="文档目录">
+      <template v-for="(group, gIdx) in sidebarGroups" :key="group.title">
+        <div v-if="gIdx > 0" class="lm-dir-divider"></div>
+        <div class="lm-dir-group">
+          <div class="lm-dir-heading">{{ group.title }}</div>
+          <a
+            v-for="item in group.items"
+            :key="item.link"
+            :href="withBase(item.link)"
+            class="lm-dir-link"
+          >
+            {{ item.label }}
+          </a>
+        </div>
+      </template>
     </aside>
 
     <!-- Floating Bottom Section Rail (compact fallback on narrower screens) -->
