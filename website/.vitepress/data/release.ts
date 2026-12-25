@@ -19,8 +19,8 @@ export const RELEASE = {
   dockerImage: 'shenbourne/live-monitor',
   dockerTag: 'latest',
   dockerPinnedImage:
-    `shenbourne/live-monitor:${VERSION}@sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5`,
-  dockerDigest: 'sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5',
+    `shenbourne/live-monitor:${VERSION}@sha256:7c8931c55e048c665a835036e3e29e4bcf1e531a4b5916f9f76b6cfac3e84079`,
+  dockerDigest: 'sha256:7c8931c55e048c665a835036e3e29e4bcf1e531a4b5916f9f76b6cfac3e84079',
   fnos: {
     appName: 'live-monitor',
     displayName: '直播监控',

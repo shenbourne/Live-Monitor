@@ -61,7 +61,7 @@ docker compose up -d
 
 **飞牛 fnOS**
 
-在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`，安装向导仅需填写可选访问密码。包内 Compose 使用 `network_mode: bridge` 复用 Docker 内置网络，桌面入口 `live-monitor.main` 以 `iframe` 窗口打开看板。当前固定使用多架构镜像 `shenbourne/live-monitor:1.5.0@sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5`，离线安装需先把对应摘要的镜像导入 fnOS Docker。
+在 fnOS 应用中心手动安装 `dist/` 中生成的 `.fpk`，安装向导仅需填写可选访问密码。包内 Compose 使用 `network_mode: bridge` 复用 Docker 内置网络，桌面入口 `live-monitor.main` 以 `iframe` 窗口打开看板。当前固定使用多架构镜像 `shenbourne/live-monitor:1.5.1@sha256:7c8931c55e048c665a835036e3e29e4bcf1e531a4b5916f9f76b6cfac3e84079`，离线安装需先把对应摘要的镜像导入 fnOS Docker。
 
 **数据备份与迁移**
 
@@ -131,7 +131,7 @@ sh scripts/build-fpk.sh
 | 流程 | 触发与配置 |
 | --- | --- |
 | CI 校验 | 向 `main` 推送或提 PR 时，`.github/workflows/docker-build.yml` 自动运行后端测试与前端构建。 |
-| 多架构发布 | 在仓库 Secrets 配置 `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN` 后，推送正式标签（如 `v1.5.0`）自动构建并推送 `linux/amd64` 与 `linux/arm64` 镜像；也可在 Actions 手动运行更新 `latest`。 |
+| 多架构发布 | 在仓库 Secrets 配置 `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN` 后，推送正式标签（如 `v1.5.1`）自动构建并推送 `linux/amd64` 与 `linux/arm64` 镜像；也可在 Actions 手动运行更新 `latest`。 |
 
 ## 支持
 
