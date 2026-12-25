@@ -7,17 +7,29 @@ import ChannelShowcase from './ChannelShowcase.vue'
 import DeployShowcase from './DeployShowcase.vue'
 
 type AccentStep = 'indigo' | 'emerald' | 'cobalt' | 'amber'
-type SectionId = 'top' | 'monitor' | 'notify' | 'deploy' | 'changelog'
+type SectionId = 'top' | 'preview' | 'monitor' | 'notify' | 'deploy' | 'changelog'
 
 const { isDark } = useData()
 
 const accentStep = ref<AccentStep>('indigo')
 const activeSection = ref<SectionId>('top')
-const railShown = ref(false)
+const passedHero = ref(false)
 const previewOverride = ref<'auto' | 'light' | 'dark'>('auto')
 const lightboxOpen = ref(false)
 const showAllLog = ref(false)
 const heroMonitoring = ref(true)
+
+const docLinks = [
+  { label: '项目简介', link: '/guide/' },
+  { label: '看板与防风控', link: '/guide/usage.html' },
+  { label: 'Docker 部署', link: '/deploy/docker.html' },
+  { label: '飞牛 fnOS', link: '/deploy/fnos.html' },
+  { label: '八类通知渠道', link: '/notifications/' },
+  { label: '企业微信应用', link: '/notifications/wecom-app.html' },
+  { label: '小程序与扩展', link: '/ecosystem/miniprogram.html' },
+  { label: '只读 REST API', link: '/ecosystem/api.html' },
+  { label: '常见问题 FAQ', link: '/faq.html' },
+]
 
 const wordChars = 'LiveMonitor'.split('')
 
@@ -50,11 +62,11 @@ const visibleChangelog = computed(() =>
 )
 
 const railItems: { id: SectionId; label: string }[] = [
-  { id: 'top', label: '概览' },
-  { id: 'monitor', label: '监控' },
-  { id: 'notify', label: '通知' },
-  { id: 'deploy', label: '部署' },
-  { id: 'changelog', label: '日志' },
+  { id: 'preview', label: '实景界面' },
+  { id: 'monitor', label: '三视图' },
+  { id: 'notify', label: '通知渠道' },
+  { id: 'deploy', label: '部署方式' },
+  { id: 'changelog', label: '更新日志' },
 ]
 
 const marqueeTop = [
@@ -89,7 +101,8 @@ function toggleTheme() {
 let observer: IntersectionObserver | null = null
 
 function onScroll() {
-  railShown.value = window.scrollY > 420
+  const threshold = Math.max(360, window.innerHeight * 0.58)
+  passedHero.value = window.scrollY > threshold
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -172,8 +185,36 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <!-- Floating Bottom Section Rail -->
-    <nav class="lm-rail" :class="{ 'is-shown': railShown }" aria-label="章节快速跳转">
+    <!-- Animated Floating Left Directory (hidden on Hero, glides in below Hero) -->
+    <aside class="lm-side-dir" :class="{ 'is-shown': passedHero }" aria-label="主页与文档目录">
+      <div class="lm-dir-group">
+        <div class="lm-dir-heading">本页章节</div>
+        <a
+          v-for="item in railItems"
+          :key="item.id"
+          :href="`#${item.id}`"
+          class="lm-dir-link"
+          :class="{ 'is-current': activeSection === item.id }"
+        >
+          {{ item.label }}
+        </a>
+      </div>
+      <div class="lm-dir-divider"></div>
+      <div class="lm-dir-group">
+        <div class="lm-dir-heading">使用文档</div>
+        <a
+          v-for="doc in docLinks"
+          :key="doc.link"
+          :href="withBase(doc.link)"
+          class="lm-dir-link"
+        >
+          {{ doc.label }}
+        </a>
+      </div>
+    </aside>
+
+    <!-- Floating Bottom Section Rail (compact fallback on narrower screens) -->
+    <nav class="lm-rail" :class="{ 'is-shown': passedHero }" aria-label="章节快速跳转">
       <a
         v-for="item in railItems"
         :key="item.id"
@@ -184,7 +225,7 @@ onBeforeUnmount(() => {
       </a>
     </nav>
 
-    <!-- 1. FlClash-Inspired Full-Screen Hero -->
+    <!-- 1. Full-Bleed Edge-to-Edge Hero (ZERO sidebar, ZERO side margins) -->
     <section id="top" class="lm-hero" data-lm-step="indigo">
       <div class="lm-hero-canvas">
         <!-- Soft organic backdrop shape on the left -->
@@ -242,7 +283,6 @@ onBeforeUnmount(() => {
               <svg class="lm-emblem-shape" viewBox="0 0 1000 1000" aria-hidden="true">
                 <path :d="innerPetalPath" />
               </svg>
-              <!-- Running: Live Monitor play + dual signal waves; Paused: crisp pause bars -->
               <svg v-if="heroMonitoring" class="lm-emblem-glyph" viewBox="0 0 120 120" fill="none" aria-hidden="true">
                 <path
                   d="M27 37.5C27 31.8 33.2 28.3 38.1 31.2L74.5 52.7C79.3 55.5 79.3 62.5 74.5 65.3L38.1 86.8C33.2 89.7 27 86.2 27 80.5V37.5Z"
@@ -264,47 +304,51 @@ onBeforeUnmount(() => {
           <span v-for="(ch, idx) in wordChars" :key="idx" aria-hidden="true">{{ ch }}</span>
         </h1>
       </div>
+    </section>
 
-      <!-- Real Screenshot Showcase below the full-screen Hero fold -->
-      <div id="preview" class="lm-wrap lm-showcase">
-        <div class="lm-showcase-frame">
-          <div
-            class="lm-showcase-stage"
-            role="button"
-            tabindex="0"
-            aria-label="放大查看 Live Monitor 真实界面截图"
-            @click="lightboxOpen = true"
-            @keydown.enter.prevent="lightboxOpen = true"
-          >
-            <img
-              :src="previewSrc"
-              :alt="`Live Monitor Web 看板与微信小程序${previewDark ? '深色' : '浅色'}界面实拍`"
-              loading="eager"
-            />
-          </div>
+    <!-- Main Page Body (framed with breathing margins & left directory below Hero) -->
+    <div class="lm-main-body" :class="{ 'is-revealed': passedHero }">
+      <!-- Real Screenshot Showcase -->
+      <section id="preview" class="lm-preview-band" data-lm-step="indigo">
+        <div class="lm-wrap lm-showcase">
+          <div class="lm-showcase-frame">
+            <div
+              class="lm-showcase-stage"
+              role="button"
+              tabindex="0"
+              aria-label="放大查看 Live Monitor 真实界面截图"
+              @click="lightboxOpen = true"
+              @keydown.enter.prevent="lightboxOpen = true"
+            >
+              <img
+                :src="previewSrc"
+                :alt="`Live Monitor Web 看板与微信小程序${previewDark ? '深色' : '浅色'}界面实拍`"
+                loading="eager"
+              />
+            </div>
 
-          <div class="lm-showcase-controls">
-            <span class="lm-showcase-caption">Web 概览看板与配套微信小程序实景 · 点击图片可放大</span>
-            <div class="lm-tone-pills" role="group" aria-label="切换截图外观">
-              <button
-                type="button"
-                :class="{ 'is-active': !previewDark }"
-                @click="previewOverride = 'light'"
-              >
-                浅色外观
-              </button>
-              <button
-                type="button"
-                :class="{ 'is-active': previewDark }"
-                @click="previewOverride = 'dark'"
-              >
-                深色外观
-              </button>
+            <div class="lm-showcase-controls">
+              <span class="lm-showcase-caption">Web 概览看板与配套微信小程序实景 · 点击图片可放大</span>
+              <div class="lm-tone-pills" role="group" aria-label="切换截图外观">
+                <button
+                  type="button"
+                  :class="{ 'is-active': !previewDark }"
+                  @click="previewOverride = 'light'"
+                >
+                  浅色外观
+                </button>
+                <button
+                  type="button"
+                  :class="{ 'is-active': previewDark }"
+                  @click="previewOverride = 'dark'"
+                >
+                  深色外观
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
     <!-- Curved Transition: Hero -> Full-Color Field -->
     <svg class="lm-edge-svg" viewBox="0 0 1440 72" preserveAspectRatio="none" aria-hidden="true">
@@ -424,6 +468,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </footer>
+    </div>
 
     <!-- Lightbox -->
     <div
