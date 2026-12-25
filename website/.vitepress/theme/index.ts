@@ -9,6 +9,7 @@ import GuideUsageVisuals from './components/GuideUsageVisuals.vue'
 import GuideBackupVisuals from './components/GuideBackupVisuals.vue'
 import NotifWecomAppGuide from './components/NotifWecomAppGuide.vue'
 import NotifChannelsGuide from './components/NotifChannelsGuide.vue'
+import ExtensionGuideVisuals from './components/ExtensionGuideVisuals.vue'
 import './style.css'
 import './styles/landing.css'
 
@@ -24,5 +25,6 @@ export default {
     app.component('GuideBackupVisuals', GuideBackupVisuals)
     app.component('NotifWecomAppGuide', NotifWecomAppGuide)
     app.component('NotifChannelsGuide', NotifChannelsGuide)
+    app.component('ExtensionGuideVisuals', ExtensionGuideVisuals)
   },
 } satisfies Theme

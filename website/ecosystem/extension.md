@@ -9,6 +9,8 @@
 3. 点击 **「加载已解压的扩展程序」**，选择仓库内的 `browser-extension` 目录即可完成安装。
 4. 建议将扩展图标固定到浏览器工具栏，方便遇到平台风控时随时一键同步。
 
+<ExtensionGuideVisuals scene="install" />
+
 ## 使用方式
 
 ### 方式一：一键同步到 Live Monitor（推荐，需后端开启访问密码）
@@ -25,6 +27,8 @@
    - 自动读取并去重合并该平台 Cookie（如 `live.douyin.com` 优先于 `.douyin.com`）；
    - 拉取 `GET /api/v1/settings`，仅替换目标平台 `cookie` 字段（完整保留其他平台与全局设置）后调用 `PUT /api/v1/settings` 保存；
    - 若勾选 **「同步后立即刷新检测」**，会自动触发 `POST /api/v1/streamers/check-all` 并回读平台最新健康状态。
+
+<ExtensionGuideVisuals scene="sync" />
 
 ### 方式二：内网免密实例使用「复制 Header 字符串」
 
@@ -47,6 +51,8 @@
 
 - **从剪贴板一键粘贴**：尝试读取剪贴板（若浏览器拒绝剪贴板读取，则自动降级展示内联粘贴框 +「解析并填充」按钮），支持 `lmcfg://` 单行紧凑串、JSON 对象、多行 `KEY=VALUE` / `KEY: VALUE` 文本与裸 URL；解析出高级凭据时自动展开高级选项面板，仅以脱敏字段名提示填充结果。
 - **复制一键配置串**：将当前非空连接表单打包为单行 `lmcfg://<base64url(utf8-json)>` 写入剪贴板，可在微信小程序或另一台电脑的扩展中直接粘贴。
+
+<ExtensionGuideVisuals scene="lmcfg" />
 
 ## 权限与隐私说明
 
