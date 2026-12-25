@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { api, messageFrom } from '../api/client'
 import { platforms, type Platform, type PlatformSettings, type Settings } from '../types'
 import { setThemePref, workbench, type ThemePreference } from '../stores/workbench'
+import { DOCS_API, DOCS_BACKUP, DOCS_EXTENSION } from '../utils/docs'
 import PlatformBadge from '../components/PlatformBadge.vue'
 import VsIcon from '../components/VsIcon.vue'
 
@@ -234,7 +235,19 @@ onMounted(load)
             <section v-if="platformInputs[key]" class="platform-setting-card">
               <div class="platform-setting-head">
                 <PlatformBadge :platform="key" />
-                <span class="hint">最长退避 {{ platformInputs[key].max_backoff }}s</span>
+                <div class="row-inline">
+                  <a
+                    v-if="key === 'douyin'"
+                    :href="DOCS_EXTENSION"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="doc-link"
+                  >
+                    <span>扩展一键同步</span>
+                    <VsIcon name="external" :size="11" />
+                  </a>
+                  <span class="hint">最长退避 {{ platformInputs[key].max_backoff }}s</span>
+                </div>
               </div>
               <div class="platform-setting-body">
                 <div class="form-grid">
@@ -312,9 +325,15 @@ onMounted(load)
       <section class="panel">
         <div class="panel-header">
           <h2><VsIcon name="key" :size="15" />只读 API Token</h2>
-          <span class="tag" :class="{ live: settings.api_token_configured }">
-            {{ settings.api_token_configured ? '已配置' : '未生成' }}
-          </span>
+          <div class="row-inline">
+            <a :href="DOCS_API" target="_blank" rel="noopener noreferrer" class="doc-link">
+              <span>API 文档</span>
+              <VsIcon name="external" :size="11" />
+            </a>
+            <span class="tag" :class="{ live: settings.api_token_configured }">
+              {{ settings.api_token_configured ? '已配置' : '未生成' }}
+            </span>
+          </div>
         </div>
         <div class="panel-body stack sm">
           <p class="hint">
@@ -346,6 +365,10 @@ onMounted(load)
       <section class="panel">
         <div class="panel-header">
           <h2><VsIcon name="download" :size="15" />配置备份与导入</h2>
+          <a :href="DOCS_BACKUP" target="_blank" rel="noopener noreferrer" class="doc-link">
+            <span>备份与迁移指南</span>
+            <VsIcon name="external" :size="11" />
+          </a>
         </div>
         <div class="panel-body row-between">
           <label class="check-label">

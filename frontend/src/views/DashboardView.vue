@@ -16,6 +16,7 @@ import {
   type Summary,
 } from '../types'
 import { workbench } from '../stores/workbench'
+import { DOCS_FAQ, platformAlertDocUrl } from '../utils/docs'
 import PlatformBadge from '../components/PlatformBadge.vue'
 import MarqueeText from '../components/MarqueeText.vue'
 import StreamerModal from '../components/StreamerModal.vue'
@@ -254,11 +255,26 @@ onUnmounted(() => {
           下次尝试 {{ showDate(summary.platforms[platform].backoff_until) }}
         </span>
       </span>
+      <a
+        :href="platformAlertDocUrl(platform)"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="doc-link"
+      >
+        <span>{{ platform === 'douyin' ? 'Cookie 与防风控指南' : '查看排查指南' }}</span>
+        <VsIcon name="external" :size="12" />
+      </a>
     </div>
 
     <div v-if="error" class="banner error" role="alert">
       <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
-      <button type="button" class="btn sm" @click="load">重试</button>
+      <div class="row-inline">
+        <a :href="DOCS_FAQ" target="_blank" rel="noopener noreferrer" class="doc-link">
+          <span>排查指南</span>
+          <VsIcon name="external" :size="12" />
+        </a>
+        <button type="button" class="btn sm" @click="load">重试</button>
+      </div>
     </div>
 
     <!-- Loading / Empty -->

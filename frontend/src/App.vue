@@ -4,6 +4,7 @@ import { RouterLink, RouterView } from 'vue-router'
 import { api, messageFrom } from './api/client'
 import type { AuthState, Streamer, Summary } from './types'
 import { cycleTheme, initTheme, requestRefreshAll, workbench } from './stores/workbench'
+import { DOCS_FAQ, DOCS_HOME } from './utils/docs'
 import VsIcon, { type IconName } from './components/VsIcon.vue'
 import LoginView from './views/LoginView.vue'
 
@@ -122,6 +123,17 @@ onUnmounted(() => {
             <span>{{ hasAlerts ? `监控异常 (${workbench.summary?.alerts})` : '监控运行中' }}</span>
           </button>
 
+          <a
+            :href="DOCS_HOME"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="top-icon-btn"
+            title="Live Monitor 官网与使用文档"
+            aria-label="官网与使用文档"
+          >
+            <VsIcon name="book" :size="16" />
+          </a>
+
           <button
             type="button"
             class="top-icon-btn"
@@ -150,7 +162,13 @@ onUnmounted(() => {
       <div class="app-container">
         <div v-if="error" class="banner error" style="margin-bottom: 16px" role="alert">
           <span class="banner-body"><VsIcon name="error" :size="15" />{{ error }}</span>
-          <button type="button" class="btn sm" @click="refreshAuth">重试</button>
+          <div class="row-inline">
+            <a :href="DOCS_FAQ" target="_blank" rel="noopener noreferrer" class="doc-link">
+              <span>排查文档</span>
+              <VsIcon name="external" :size="12" />
+            </a>
+            <button type="button" class="btn sm" @click="refreshAuth">重试</button>
+          </div>
         </div>
         <RouterView v-if="auth?.authenticated" @auth-changed="refreshAuth" />
         <LoginView v-else-if="auth" @success="refreshAuth" />

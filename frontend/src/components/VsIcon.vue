@@ -17,6 +17,7 @@ export type IconName =
     | 'calendar'
     | 'list'
   | 'external'
+  | 'book'
   | 'warning'
   | 'error'
   | 'check'
@@ -220,6 +221,10 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 16 })
     <template v-else-if="name === 'smtp'">
       <rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6" />
       <path d="m2.9 4.6 5.1 4 5.1-4" />
+    </template>
+    <template v-else-if="name === 'book'">
+      <path d="M2.5 3.4h3.9a1.6 1.6 0 0 1 1.6 1.6v8.1a1.3 1.3 0 0 0-1.3-1.2H2.5V3.4Z" />
+      <path d="M13.5 3.4H9.6A1.6 1.6 0 0 0 8 5v8.1a1.3 1.3 0 0 1 1.3-1.2h4.2V3.4Z" />
     </template>
   </svg>
 </template>

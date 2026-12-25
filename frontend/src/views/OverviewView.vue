@@ -30,6 +30,7 @@ import {
   timeAtScrollLeft,
 } from '../utils/schedule'
 import { formatApiDateTime } from '../utils/history'
+import { DOCS_FAQ, DOCS_USAGE, platformAlertDocUrl } from '../utils/docs'
 import PlatformBadge from '../components/PlatformBadge.vue'
 import StreamerCard from '../components/StreamerCard.vue'
 import StreamerModal from '../components/StreamerModal.vue'
@@ -418,7 +419,13 @@ onUnmounted(() => {
     <div class="page-head">
       <div>
         <h1 class="page-title">监控概览</h1>
-        <p class="page-subtitle">实时掌握各平台开播动态与近期直播记录</p>
+        <p class="page-subtitle subtitle-inline">
+          <span>实时掌握各平台开播动态与近期直播记录</span>
+          <a :href="DOCS_USAGE" target="_blank" rel="noopener noreferrer" class="doc-link">
+            <span>使用指南</span>
+            <VsIcon name="external" :size="12" />
+          </a>
+        </p>
       </div>
       <div class="row-inline">
         <button type="button" class="btn" :disabled="refreshing || !summary?.total" @click="refreshAll">
@@ -465,7 +472,19 @@ onUnmounted(() => {
           </span>
         </div>
         <strong class="metric-value" :class="{ warn: (summary?.alerts ?? 0) > 0 }">{{ summary?.alerts ?? '—' }}</strong>
-        <span class="metric-foot">{{ (summary?.alerts ?? 0) > 0 ? '请检查对应平台状态或 Cookie' : '全部平台运行正常' }}</span>
+        <span class="metric-foot metric-foot-row">
+          <span>{{ (summary?.alerts ?? 0) > 0 ? '请检查对应平台状态或 Cookie' : '全部平台运行正常' }}</span>
+          <a
+            v-if="(summary?.alerts ?? 0) > 0"
+            :href="DOCS_FAQ"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="doc-link"
+          >
+            <span>排查指南</span>
+            <VsIcon name="external" :size="11" />
+          </a>
+        </span>
       </div>
     </div>
 
@@ -478,11 +497,26 @@ onUnmounted(() => {
           下次尝试 {{ showDate(summary.platforms[platform].backoff_until) }}
         </span>
       </span>
+      <a
+        :href="platformAlertDocUrl(platform)"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="doc-link"
+      >
+        <span>{{ platform === 'douyin' ? 'Cookie 与防风控指南' : '查看排查指南' }}</span>
+        <VsIcon name="external" :size="12" />
+      </a>
     </div>
 
     <div v-if="error" class="banner error" role="alert">
       <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
-      <button type="button" class="btn sm" @click="loadOverview">重试</button>
+      <div class="row-inline">
+        <a :href="DOCS_FAQ" target="_blank" rel="noopener noreferrer" class="doc-link">
+          <span>排查指南</span>
+          <VsIcon name="external" :size="12" />
+        </a>
+        <button type="button" class="btn sm" @click="loadOverview">重试</button>
+      </div>
     </div>
 
     <!-- Live Now Section -->

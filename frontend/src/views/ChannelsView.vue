@@ -8,6 +8,7 @@ import {
 import {
   hasLogFilters, logCountLabel, logFilterQuery, parseLogTotal, type LogFilters,
 } from '../utils/channels'
+import { DOCS_FAQ, DOCS_NOTIFICATIONS } from '../utils/docs'
 import ChannelModal from '../components/ChannelModal.vue'
 import VsIcon from '../components/VsIcon.vue'
 
@@ -154,7 +155,13 @@ onMounted(load)
           <h1 class="page-title">通知渠道</h1>
           <span class="section-count">{{ channels.length }}</span>
         </div>
-        <p class="page-subtitle">配置开播、下播或标题变更时的消息推送渠道与投递记录</p>
+        <p class="page-subtitle subtitle-inline">
+          <span>配置开播、下播或标题变更时的消息推送渠道与投递记录</span>
+          <a :href="DOCS_NOTIFICATIONS" target="_blank" rel="noopener noreferrer" class="doc-link">
+            <span>配置文档</span>
+            <VsIcon name="external" :size="12" />
+          </a>
+        </p>
       </div>
       <button type="button" class="btn primary" @click="edit()">
         <VsIcon name="plus" :size="14" />
@@ -164,6 +171,10 @@ onMounted(load)
 
     <div v-if="error" class="banner error" role="alert">
       <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
+      <a :href="DOCS_FAQ" target="_blank" rel="noopener noreferrer" class="doc-link">
+        <span>排查指南</span>
+        <VsIcon name="external" :size="12" />
+      </a>
     </div>
     <div v-if="result" class="banner success" role="status">
       <span class="banner-body"><VsIcon name="check" :size="14" />{{ result }}</span>

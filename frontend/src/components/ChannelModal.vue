@@ -10,6 +10,7 @@ import {
   normalizeWecomAppConfig,
   wecomAppError,
 } from '../utils/channels'
+import { channelDocUrl } from '../utils/docs'
 import VsIcon from './VsIcon.vue'
 
 interface Field {
@@ -240,7 +241,18 @@ onMounted(() => dialog.value?.showModal())
         </label>
 
         <div class="field">
-          <span>渠道类型</span>
+          <div class="field-head-row">
+            <span>渠道类型</span>
+            <a
+              :href="channelDocUrl(type)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="doc-link"
+            >
+              <span>查看「{{ channelTypes[type] }}」配置教程</span>
+              <VsIcon name="external" :size="12" />
+            </a>
+          </div>
           <div
             class="channel-type-picker"
             role="radiogroup"
@@ -330,6 +342,15 @@ onMounted(() => dialog.value?.showModal())
 
         <div v-if="error" class="banner error" role="alert">
           <span class="banner-body"><VsIcon name="error" :size="14" />{{ error }}</span>
+          <a
+            :href="channelDocUrl(type)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="doc-link"
+          >
+            <span>配置文档</span>
+            <VsIcon name="external" :size="12" />
+          </a>
         </div>
       </div>
 
