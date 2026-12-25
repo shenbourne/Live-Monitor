@@ -411,23 +411,31 @@ const channelBadges = [
 
         <div class="gi-hist-right">
           <div class="gi-mini-title">
-            <span>跨午夜单轨 24 小时展示</span>
+            <span>开播记录与 24 小时轨道</span>
             <span class="gi-view-tabs"><b class="active">列表</b><b>日历</b></span>
           </div>
-          <div class="gi-ov-card">
-            <div class="gi-ov-top">
-              <strong>12-22 跨午夜场次</strong>
-              <span>22:30 — 次日 02:15 · 3小时45分</span>
+          <div class="gi-ov-list">
+            <div class="gi-ov-card">
+              <div class="gi-ov-top">
+                <strong>12-22 跨午夜场次</strong>
+                <span>22:30 — 次日 02:15 · 3小时45分</span>
+              </div>
+              <div class="gi-ov-title">冬季银河构图与赤道仪极轴校准</div>
+              <div class="gi-ov-bar-bg">
+                <span class="gi-ov-fill" style="left:0%;width:9.4%"></span>
+                <span class="gi-ov-fill" style="left:93.75%;width:6.25%"></span>
+              </div>
             </div>
-            <div class="gi-ov-ticks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
-            <div class="gi-ov-bar-bg">
-              <span class="gi-ov-fill" style="left:0%;width:9.4%"></span>
-              <span class="gi-ov-fill" style="left:93.75%;width:6.25%"></span>
-            </div>
-            <div class="gi-ov-notes">
-              <span>← 00:00–02:15</span>
-              <span>同一条 24h 轨道首尾呈现</span>
-              <span>22:30–24:00 →</span>
+
+            <div class="gi-ov-card is-regular">
+              <div class="gi-ov-top">
+                <strong>12-20 常规场次</strong>
+                <span>19:30 — 22:45 · 3小时15分</span>
+              </div>
+              <div class="gi-ov-title">猎户座大星云长曝光堆栈与后期调色</div>
+              <div class="gi-ov-bar-bg">
+                <span class="gi-ov-fill" style="left:81.25%;width:13.5%"></span>
+              </div>
             </div>
           </div>
         </div>
@@ -1498,6 +1506,12 @@ volumes: ["./data:/data"]</code></pre>
   color: #ffffff;
 }
 
+.gi-ov-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .gi-ov-card {
   padding: 9px 10px;
   border-radius: 9px;
@@ -1505,7 +1519,12 @@ volumes: ["./data:/data"]</code></pre>
   border: 1px solid rgba(79, 70, 229, 0.28);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+}
+
+.gi-ov-card.is-regular {
+  background: var(--vp-c-bg-soft);
+  border-color: var(--vp-c-divider);
 }
 
 .gi-ov-top {
@@ -1522,17 +1541,17 @@ volumes: ["./data:/data"]</code></pre>
   color: var(--vp-c-text-2);
 }
 
-.gi-ov-ticks {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--vp-font-family-mono);
-  font-size: 9px;
-  color: var(--vp-c-text-3);
+.gi-ov-title {
+  font-size: 10.5px;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gi-ov-bar-bg {
   position: relative;
-  height: 15px;
+  height: 14px;
   border-radius: 5px;
   background: var(--vp-c-bg);
   border: 1px solid var(--vp-c-divider);
@@ -1545,15 +1564,6 @@ volumes: ["./data:/data"]</code></pre>
   bottom: 2px;
   border-radius: 3px;
   background: linear-gradient(90deg, #4f46e5, #818cf8);
-}
-
-.gi-ov-notes {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--vp-c-brand-1);
 }
 
 /* Feature 3: Channels */
