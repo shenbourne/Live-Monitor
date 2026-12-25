@@ -111,7 +111,7 @@ const jsonSnippet = computed(() => {
   <figure v-else class="gb-wrap">
     <div class="gb-panel">
       <div class="gb-head">
-        <strong>系统设置 · 配置备份与导入（可勾选下方复选框对比输出）</strong>
+        <strong>系统设置 · 配置备份与导入</strong>
         <span class="gb-uid">version: 1</span>
       </div>
 
@@ -129,7 +129,7 @@ const jsonSnippet = computed(() => {
 
       <div class="gb-json-box">
         <div class="gb-json-head">
-          <span>{{ includeSecrets ? '含明文凭据导出（仅限受信任迁移）' : '默认脱敏导出（安全存档 / 排查分享）' }}</span>
+          <span>{{ includeSecrets ? '含凭据导出' : '默认脱敏导出' }}</span>
           <span class="gb-json-badge" :class="{ 'is-secret': includeSecrets }">
             {{ includeSecrets ? 'include_secrets=true' : 'include_secrets=false' }}
           </span>
@@ -147,7 +147,7 @@ const jsonSnippet = computed(() => {
         <div class="gb-merge-step">
           <span class="gb-step-num">02</span>
           <strong>主播按平台+房号合并</strong>
-          <span>按 <code>(platform, room_id)</code> 更新或新建，不清空已有数据。</span>
+          <span>按 <code>(platform, room_id)</code> 更新或新建，保留已有记录。</span>
         </div>
         <div class="gb-merge-step">
           <span class="gb-step-num">03</span>
@@ -156,15 +156,15 @@ const jsonSnippet = computed(() => {
         </div>
         <div class="gb-merge-step">
           <span class="gb-step-num">04</span>
-          <strong>脱敏新渠道自动停用</strong>
-          <span>防止占位符误推报错，补齐凭据后打开启停开关即可启用。</span>
+          <strong>脱敏新渠道默认停用</strong>
+          <span>补齐凭据后打开启停开关即可生效。</span>
         </div>
       </div>
     </div>
 
     <figcaption class="gb-cap">
-      <strong>JSON 配置导入导出界面与合并写入策略</strong>
-      <span>轻量迁移主播、渠道与监控参数而不携带海量历史记录；勾选复选框可实时预览脱敏与含凭据两种导出格式。</span>
+      <strong>JSON 配置导入导出与合并策略</strong>
+      <span>轻量迁移主播、渠道与监控参数，支持默认脱敏导出与含凭据导出两种格式。</span>
     </figcaption>
   </figure>
 </template>

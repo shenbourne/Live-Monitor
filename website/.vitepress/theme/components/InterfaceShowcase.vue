@@ -32,7 +32,7 @@ const STEPS: {
     num: '03',
     title: '详情界面',
     short: '详情界面',
-    desc: '单主播页聚合场次统计、开播日历热力图与历史记录列表；跨午夜场次在同一条 24 小时进度轨上合并展示。',
+    desc: '单主播页聚合场次统计、开播日历热力图与历史记录列表。',
     breadcrumb: '主播历史 · 星夜观测台',
   },
 ]
@@ -241,7 +241,7 @@ const ganttLanes = computed(() => {
       color: '#e24989',
       blocks: [
         { left: 19, width: 12, time: '20:30', title: '赤道仪校准', live: false },
-        { left: 58, width: 13, time: '22:00', title: '跨午夜直播', live: false },
+        { left: 58, width: 13, time: '22:00', title: '深夜观星直播', live: false },
         { left: 83, width: 8, time: '20:15', title: '猎户座后期', live: true },
       ],
     },
@@ -319,7 +319,7 @@ const detailSessions = [
     date: '2026-12-23',
     time: '22:00 – 次日 01:40',
     duration: '3小时40分',
-    title: '跨午夜深空拍摄 · M42 长时间曝光实况（单轨合并）',
+    title: '深空摄影 · M42 长时间曝光实况',
     live: false,
     segments: [
       { left: 0, width: 6.9, color: '#4f46e5' },
@@ -403,7 +403,7 @@ onBeforeUnmount(() => {
             <span class="is-heading-line">随滚轮依次展开</span>
           </h2>
           <p class="lm-sub is-lead">
-            从实时直播卡片，到多主播开播甘特图，再到单主播日历热力图与跨午夜历史列表，继续向下滚动切换界面。
+            从实时直播卡片，到多主播开播甘特图，再到单主播日历热力图与历史列表，继续向下滚动切换界面。
           </p>
 
           <div class="is-steps" role="tablist" aria-label="核心界面视图切换">
@@ -649,8 +649,7 @@ onBeforeUnmount(() => {
                   <!-- History Session List with 24h Single-Track Overnight Progress -->
                   <div class="iv-panel">
                     <div class="iv-panel-head">
-                      <span>开播记录列表（24 小时单轨进度条）</span>
-                      <span class="iv-panel-hint">跨午夜合并展示</span>
+                      <span>开播记录列表</span>
                     </div>
                     <div class="iv-slist">
                       <div

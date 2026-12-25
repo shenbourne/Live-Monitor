@@ -269,8 +269,8 @@ const heatmapWeeks = [
     </div>
 
     <figcaption class="gu-cap">
-      <strong>添加主播与「解析预览」流程示意</strong>
-      <span>粘贴链接点击解析后自动填充平台与真实房号，可顺手分组并按主播精准绑定通知渠道。</span>
+      <strong>添加主播与解析预览</strong>
+      <span>粘贴链接解析后自动填充平台与直播间号，可设置分组并按主播绑定通知渠道。</span>
     </figcaption>
   </figure>
 
@@ -327,8 +327,8 @@ const heatmapWeeks = [
     </div>
 
     <figcaption class="gu-cap">
-      <strong>防抖机制避免容器重启刷屏与网络抖动误报</strong>
-      <span>开播秒级响应（确认 1 次），下播双检确认（连续 2 次），接口瞬态报错时保持上次确认状态。</span>
+      <strong>状态机防抖与确认流程</strong>
+      <span>开播确认 1 次即触发通知，下播连续确认 2 次后闭合场次，接口异常时保留上次确认状态。</span>
     </figcaption>
   </figure>
 
@@ -393,8 +393,8 @@ const heatmapWeeks = [
     </div>
 
     <figcaption class="gu-cap">
-      <strong>概览开播甘特图（可点击右上角切换 1天 / 3天 / 7天 密度）</strong>
-      <span>横向拖动时间轴时左侧主播列始终固定，抵达左右边界自动增量加载重叠场次且保持视口不跳动。</span>
+      <strong>概览开播甘特图</strong>
+      <span>支持 1 天 / 3 天 / 7 天密度切换，横向滚动时固定主播列并在边界增量加载历史场次。</span>
     </figcaption>
   </figure>
 
@@ -446,15 +446,11 @@ const heatmapWeeks = [
         </div>
       </div>
 
-      <!-- Overnight single-track 24h spotlight -->
+      <!-- Session list -->
       <div class="gu-ov-box">
         <div class="gu-ov-head">
-          <strong>跨午夜单轨 24 小时展示</strong>
-          <span>跨 00:00 场次合并在同一条 00:00 — 24:00 轨道上</span>
-        </div>
-
-        <div class="gu-ov-scale">
-          <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+          <strong>历史开播记录</strong>
+          <span>列表与日历视图</span>
         </div>
 
         <div class="gu-ov-row">
@@ -469,24 +465,20 @@ const heatmapWeeks = [
 
         <div class="gu-ov-row is-highlight">
           <div class="gu-ov-meta">
-            <strong>12-22（跨午夜单轨）</strong>
+            <strong>12-22</strong>
             <span>22:30 — 次日 02:15 · 3小时45分</span>
           </div>
           <div class="gu-ov-track">
             <span class="gu-ov-seg is-wrap" style="left: 0%; width: 9.4%;"></span>
             <span class="gu-ov-seg is-wrap" style="left: 93.75%; width: 6.25%;"></span>
           </div>
-          <div class="gu-ov-note">
-            <span>← 次日延续 00:00–02:15</span>
-            <span>当晚开播 22:30–24:00 →</span>
-          </div>
         </div>
       </div>
     </div>
 
     <figcaption class="gu-cap">
-      <strong>单主播历史统计、日历热力图与跨午夜单轨解剖</strong>
-      <span>默认展示「全部」统计并可切换近 7 天 / 近 30 天；跨午夜场次不拆散为碎片，在单条 24 小时轨道首尾相连呈现。</span>
+      <strong>单主播历史统计与日历热力图</strong>
+      <span>默认展示「全部」统计并支持切换近 7 天 / 近 30 天，集中呈现活跃热力图与开播记录。</span>
     </figcaption>
   </figure>
 

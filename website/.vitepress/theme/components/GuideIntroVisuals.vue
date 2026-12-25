@@ -134,7 +134,7 @@ const channelBadges = [
     <div class="gi-toolbar">
       <div class="gi-toolbar-title">
         <span class="gi-dot-live" aria-hidden="true"></span>
-        <span>Web 看板实景示意（与主页演示数据一致）</span>
+        <span>Web 看板</span>
       </div>
       <div class="gi-theme-switch" role="tablist" aria-label="切换预览主题">
         <button
@@ -297,7 +297,7 @@ const channelBadges = [
         <div class="gi-out-list">
           <div class="gi-out-item">
             <strong>Web 看板</strong>
-            <span>1/3/7 天甘特图 · 热力图 · 跨午夜单轨</span>
+            <span>1/3/7 天甘特图 · 日历热力图 · 历史记录</span>
           </div>
           <div class="gi-out-item">
             <strong>8 类通知渠道</strong>
@@ -411,13 +411,13 @@ const channelBadges = [
 
         <div class="gi-hist-right">
           <div class="gi-mini-title">
-            <span>开播记录与 24 小时轨道</span>
+            <span>开播记录列表</span>
             <span class="gi-view-tabs"><b class="active">列表</b><b>日历</b></span>
           </div>
           <div class="gi-ov-list">
             <div class="gi-ov-card">
               <div class="gi-ov-top">
-                <strong>12-22 跨午夜场次</strong>
+                <strong>12-22 直播记录</strong>
                 <span>22:30 — 次日 02:15 · 3小时45分</span>
               </div>
               <div class="gi-ov-title">冬季银河构图与赤道仪极轴校准</div>
@@ -429,7 +429,7 @@ const channelBadges = [
 
             <div class="gi-ov-card is-regular">
               <div class="gi-ov-top">
-                <strong>12-20 常规场次</strong>
+                <strong>12-20 直播记录</strong>
                 <span>19:30 — 22:45 · 3小时15分</span>
               </div>
               <div class="gi-ov-title">猎户座大星云长曝光堆栈与后期调色</div>
@@ -442,8 +442,8 @@ const channelBadges = [
       </div>
     </div>
     <figcaption class="gi-caption">
-      <strong>单主播历史统计、开播热力图与跨午夜单轨 24 小时轨道</strong>
-      <span>聚合近 7 天 / 近 30 天 / 全部场次与时长，跨 00:00 的直播合并在同一条 24 小时轨道直观展示。</span>
+      <strong>单主播历史统计与开播日历热力图</strong>
+      <span>按近 7 天 / 近 30 天 / 全部聚合场次与时长，直观呈现开播频次与历史记录。</span>
     </figcaption>
   </figure>
 
@@ -624,7 +624,7 @@ volumes: ["./data:/data"]</code></pre>
     </div>
     <figcaption class="gi-caption">
       <strong>多架构 Docker、飞牛 fnOS 官方应用包与 JSON 轻量迁移</strong>
-      <span>按你的服务器或 NAS 环境自由选择部署方式，升级换机无负担。</span>
+      <span>覆盖容器部署、NAS 官方应用商店安装与配置导入导出。</span>
     </figcaption>
   </figure>
 </template>

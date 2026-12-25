@@ -36,7 +36,7 @@ docker compose up -d`,
     id: 'fnos',
     label: '飞牛 fnOS',
     badge: '官方应用商店已上架',
-    desc: `已在飞牛 fnOS 官方应用商店上架，打开 fnOS 应用中心搜索「直播监控」即可直接安装，无需额外添加第三方源。包名固定 ${RELEASE.fnos.appName}，复用内置 ${RELEASE.fnos.networkMode} 网络，桌面以 iframe 独立窗口打开。`,
+    desc: `已在飞牛 fnOS 官方应用商店上架，打开 fnOS 应用中心搜索「直播监控」即可直接安装。包名固定 ${RELEASE.fnos.appName}，复用内置 ${RELEASE.fnos.networkMode} 网络，桌面以 iframe 独立窗口打开。`,
     points: [
       '官方应用商店一键安装',
       `宿主机 ${RELEASE.fnos.hostPort} → 容器 ${RELEASE.fnos.containerPort}`,

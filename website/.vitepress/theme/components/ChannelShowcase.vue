@@ -239,7 +239,7 @@ const activePayloadLabel = computed(() =>
     <div class="nc-pin">
       <div class="lm-wrap nc-layout">
         <div class="nc-head">
-          <h2 class="lm-title">八类通知渠道，<br />还原各端真实卡片样式</h2>
+          <h2 class="lm-title">八类通知渠道，<br />各端原生卡片样式</h2>
           <p class="lm-sub">
             向下滚动依次浏览企业微信应用消息、Telegram Bot 与 KOOK 机器人，其余渠道随时点击切换预览。
           </p>

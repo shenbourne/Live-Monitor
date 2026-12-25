@@ -359,7 +359,7 @@ const heatWeeks = [
               <div class="mp-rectop">
                 <b>12-23</b><span>22:00 – 次日 01:40</span><i class="mp-dur">3h40m</i>
               </div>
-              <div class="mp-rectitle"><span>跨午夜深空拍摄（单轨24h）</span></div>
+              <div class="mp-rectitle"><span>深空长曝光拍摄实况</span></div>
               <div class="mp-dtrack">
                 <i style="left: 0%; width: 7%; background: #12866a"></i>
                 <i style="left: 91%; width: 9%; background: #12866a"></i>
@@ -375,7 +375,7 @@ const heatWeeks = [
       </div>
       <figcaption class="mp-cap">
         <strong>两栏卡片与主播历史</strong>
-        <span>与主页同一演示库（4 在线 / 11 监控），点击右上角可切换「两栏直播间」与「主播历史（热力图+跨午夜单轨）」</span>
+        <span>两栏紧凑直播间卡片与单主播历史热力图，点击右上角可切换视图。</span>
       </figcaption>
     </figure>
 
