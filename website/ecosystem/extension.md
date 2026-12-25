@@ -4,10 +4,11 @@
 
 ## 安装加载（MV3）
 
-1. 在 Chrome 地址栏打开 `chrome://extensions/`（或在 Edge 中打开 `edge://extensions/`）。
-2. 开启右上角的 **「开发者模式」**。
-3. 点击 **「加载已解压的扩展程序」**，选择仓库内的 `browser-extension` 目录即可完成安装。
-4. 建议将扩展图标固定到浏览器工具栏，方便遇到平台风控时随时一键同步。
+1. 从 [GitHub Release v1.5.0](https://github.com/shenbourne/Live-Monitor/releases/download/v1.5.0/live-monitor-extension-v1.5.0.zip) 下载独立的 `live-monitor-extension-v1.5.0.zip` 并解压得到 `browser-extension` 文件夹（或直接使用克隆仓库内的 `browser-extension/` 目录）。
+2. 在 Chrome 地址栏打开 `chrome://extensions/`（或在 Edge 中打开 `edge://extensions/`）。
+3. 开启右上角的 **「开发者模式」**。
+4. 点击 **「加载已解压的扩展程序」**，选择解压后的 `browser-extension` 目录即可完成安装。
+5. 建议将扩展图标固定到浏览器工具栏，方便遇到平台风控时随时一键同步。
 
 <ExtensionGuideVisuals scene="install" />
 

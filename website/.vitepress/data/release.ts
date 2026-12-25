@@ -30,6 +30,8 @@ export const RELEASE = {
     github: 'https://github.com/shenbourne/Live-Monitor',
     issues: 'https://github.com/shenbourne/Live-Monitor/issues',
     releases: 'https://github.com/shenbourne/Live-Monitor/releases',
+    extensionZip:
+      'https://github.com/shenbourne/Live-Monitor/releases/download/v1.5.0/live-monitor-extension-v1.5.0.zip',
     tags: 'https://github.com/shenbourne/Live-Monitor/tags',
     dockerHub: 'https://hub.docker.com/r/shenbourne/live-monitor',
     fnDepot: 'https://github.com/shenbourne/fnOS-Appstore',
