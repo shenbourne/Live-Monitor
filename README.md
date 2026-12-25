@@ -6,11 +6,12 @@
 
 面向自建部署的多平台直播状态看板，集中跟踪哔哩哔哩、虎牙、斗鱼与抖音主播的开播动态、历史记录和消息推送。
 
+[![Docs](https://img.shields.io/badge/docs-app.shenb.net-4f46e5?style=flat-square)](https://app.shenb.net/Live-Monitor/)
 [![Tag](https://img.shields.io/github/v/tag/shenbourne/Live-Monitor?style=flat-square&label=tag)](https://github.com/shenbourne/Live-Monitor/tags)
 [![Docker Pulls](https://img.shields.io/docker/pulls/shenbourne/live-monitor?style=flat-square&logo=docker&logoColor=white)](https://hub.docker.com/r/shenbourne/live-monitor)
 [![Build](https://img.shields.io/github/actions/workflow/status/shenbourne/Live-Monitor/docker-build.yml?style=flat-square&label=build)](https://github.com/shenbourne/Live-Monitor/actions/workflows/docker-build.yml)
 
-[功能](#功能) · [部署与安装](#部署与安装) · [使用](#使用) · [从源码构建](#从源码构建)
+[官网与文档](https://app.shenb.net/Live-Monitor/) · [功能](#功能) · [部署与安装](#部署与安装) · [使用](#使用) · [从源码构建](#从源码构建)
 
 </div>
 
