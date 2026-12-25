@@ -132,7 +132,7 @@ async function copy(text: string, target: 'env' | 'compose' | 'cmd') {
             :class="{ active: imagePreset === 'latest' }"
             @click="imagePreset = 'latest'"
           >
-            latest（最新稳定）
+            latest
           </button>
           <button
             type="button"
