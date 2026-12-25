@@ -41,7 +41,6 @@ export default defineConfig({
       { text: '通知渠道', link: '/notifications/', activeMatch: '^/notifications/' },
       { text: '生态与 API', link: '/ecosystem/miniprogram', activeMatch: '^/ecosystem/' },
       { text: '常见问题', link: '/faq' },
-      { text: 'GitHub', link: RELEASE.links.github },
     ],
     sidebar: [
       {
