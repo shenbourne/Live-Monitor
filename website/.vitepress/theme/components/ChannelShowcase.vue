@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 type ChannelId =
   | 'wecom'
@@ -158,9 +158,75 @@ const CHANNELS: ChannelMeta[] = [
   },
 ]
 
-const selectedId = ref<ChannelId>('wecom')
+const SCROLL_SEQUENCE: ChannelId[] = ['wecom_app', 'telegram', 'kook']
+
+const trackRef = ref<HTMLElement | null>(null)
+const selectedId = ref<ChannelId>('wecom_app')
+const scrollStepIndex = ref(0)
+const stepProgress = ref(0)
 const mode = ref<'card' | 'text'>('card')
 const wecomAppVariant = ref<'news' | 'textcard'>('news')
+
+let lastScrollStep = 0
+let rafId = 0
+
+function scrollOrderOf(id: ChannelId): number {
+  return SCROLL_SEQUENCE.indexOf(id)
+}
+
+function syncFromScroll() {
+  rafId = 0
+  const el = trackRef.value
+  if (!el || window.innerWidth <= 980) return
+  const rect = el.getBoundingClientRect()
+  const scrollable = Math.max(1, el.offsetHeight - window.innerHeight)
+  const raw = Math.min(1, Math.max(0, -rect.top / scrollable))
+  const scaled = raw * SCROLL_SEQUENCE.length
+  const idx = Math.min(SCROLL_SEQUENCE.length - 1, Math.floor(scaled))
+  scrollStepIndex.value = idx
+  stepProgress.value = idx === SCROLL_SEQUENCE.length - 1 ? Math.min(1, scaled - idx) : scaled - idx
+
+  if (idx !== lastScrollStep) {
+    lastScrollStep = idx
+    selectedId.value = SCROLL_SEQUENCE[idx]
+  }
+}
+
+function onScroll() {
+  if (!rafId) {
+    rafId = window.requestAnimationFrame(syncFromScroll)
+  }
+}
+
+function selectChannel(id: ChannelId) {
+  selectedId.value = id
+  const seqIdx = scrollOrderOf(id)
+  if (seqIdx === -1) return
+  lastScrollStep = seqIdx
+  scrollStepIndex.value = seqIdx
+  stepProgress.value = 0.5
+  const el = trackRef.value
+  if (!el || window.innerWidth <= 980) return
+  const top = el.getBoundingClientRect().top + window.scrollY
+  const scrollable = Math.max(1, el.offsetHeight - window.innerHeight)
+  const targetRatio = (seqIdx + 0.35) / SCROLL_SEQUENCE.length
+  window.scrollTo({
+    top: top + scrollable * Math.min(0.98, targetRatio),
+    behavior: 'smooth',
+  })
+}
+
+onMounted(() => {
+  syncFromScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onScroll, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('resize', onScroll)
+  if (rafId) window.cancelAnimationFrame(rafId)
+})
 
 const current = computed(() => CHANNELS.find((c) => c.id === selectedId.value) ?? CHANNELS[0])
 
@@ -173,88 +239,114 @@ const activePayloadLabel = computed(() => {
 </script>
 
 <template>
-  <div class="lm-notify-shell">
-    <div class="lm-channel-picker" role="tablist" aria-label="选择通知渠道">
-      <button
-        v-for="ch in CHANNELS"
-        :key="ch.id"
-        type="button"
-        role="tab"
-        :aria-selected="selectedId === ch.id"
-        class="lm-ch-btn"
-        :class="{ 'is-active': selectedId === ch.id }"
-        @click="selectedId = ch.id"
-      >
-        <span class="lnc-ch-icon" :style="{ '--ch-color': ch.color }" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-            <template v-if="ch.id === 'wecom'">
-              <path d="M6.3 3.2c-2.3 0-4.1 1.6-4.1 3.6 0 1 .4 1.8 1.2 2.4l-.4 1.6 1.8-.8c.5.1.9.2 1.5.2 2.3 0 4.1-1.6 4.1-3.6S8.6 3.2 6.3 3.2Z" />
-              <path d="M9.8 6.4c2.2 0 4 1.5 4 3.4 0 .9-.4 1.7-1.1 2.3l.4 1.5-1.7-.8c-.5.2-1 .2-1.6.2-2.2 0-4-1.5-4-3.3" />
-            </template>
-            <template v-else-if="ch.id === 'wecom_app'">
-              <rect x="2.3" y="2.8" width="11.4" height="10.4" rx="2.1" />
-              <path d="M4.9 6h6.2M4.9 8.6h3.8" />
-              <circle cx="11.1" cy="10.2" r="1.15" fill="currentColor" stroke="none" />
-            </template>
-            <template v-else-if="ch.id === 'feishu'">
-              <path d="M13.2 2.9c-3-.5-6 .6-7.8 2.9-1.3 1.6-1.7 3.6-1.3 5.7 2-.2 3.9-1.1 5.3-2.9 1.3-1.6 2.5-3.7 3.8-5.7Z" />
-              <path d="M3.7 12.2 9.8 6.1M6.5 9.2h3.4M8 7.7V5.1" />
-            </template>
-            <template v-else-if="ch.id === 'dingtalk'">
-              <path d="M9.4 1.9 3.8 8.6h3.8l-.9 5.5 5.9-7.5H8.4l1-4.7Z" />
-            </template>
-            <template v-else-if="ch.id === 'telegram'">
-              <path d="M13.8 2.5 2.2 7l4.1 1.4 1.4 4.2 2.1-2.8 2.8 2 1.2-9.3Z" />
-              <path d="m6.3 8.4 7.5-5.9" />
-            </template>
-            <template v-else-if="ch.id === 'kook'">
-              <path d="M3.2 9.3V8a4.8 4.8 0 0 1 9.6 0v1.3" />
-              <rect x="2.1" y="8.8" width="2.9" height="4.2" rx="1.2" />
-              <rect x="11" y="8.8" width="2.9" height="4.2" rx="1.2" />
-              <path d="M11.2 12.4c-.8.8-1.9 1.1-3.2 1.1" />
-            </template>
-            <template v-else-if="ch.id === 'webhook'">
-              <circle cx="4" cy="4" r="1.7" />
-              <circle cx="12" cy="4" r="1.7" />
-              <circle cx="8" cy="12" r="1.7" />
-              <path d="M5.7 4h4.6M4.4 5.7c0 2.4.9 4.5 3.6 5.1M11.6 5.7c0 2.4-.9 4.5-3.6 5.1" />
-            </template>
-            <template v-else>
-              <rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6" />
-              <path d="m2.9 4.6 5.1 4 5.1-4" />
-            </template>
-          </svg>
-        </span>
-        <span>{{ ch.name }}</span>
-      </button>
-    </div>
-
-    <div class="lm-notify-stage">
-      <div class="lm-notify-toolbar">
-        <div class="lnc-title">
-          <strong>{{ current.name }}</strong>
-          <span class="lnc-payload-tag">{{ activePayloadLabel }}</span>
+  <div ref="trackRef" class="nc-track">
+    <div class="nc-pin">
+      <div class="lm-wrap nc-layout">
+        <div class="nc-head">
+          <h2 class="lm-title">八类通知渠道，<br />还原各端真实卡片样式</h2>
+          <p class="lm-sub">
+            向下滚动依次浏览企业微信应用消息、Telegram Bot 与 KOOK 机器人，其余渠道随时点击切换预览。
+          </p>
         </div>
 
-        <div class="lm-seg" role="group" aria-label="切换消息样式">
-          <button
-            type="button"
-            :class="{ 'is-active': mode === 'card' }"
-            @click="mode = 'card'"
-          >
-            {{ current.id === 'webhook' ? '默认完整事件' : '卡片 / 富媒体' }}
-          </button>
-          <button
-            type="button"
-            :class="{ 'is-active': mode === 'text' }"
-            @click="mode = 'text'"
-          >
-            {{ current.id === 'webhook' ? '自定义模板' : '纯文本模式' }}
-          </button>
-        </div>
-      </div>
+        <div class="nc-shell">
+          <div class="nc-grid-picker" role="tablist" aria-label="选择通知渠道">
+            <button
+              v-for="ch in CHANNELS"
+              :key="ch.id"
+              type="button"
+              role="tab"
+              :aria-selected="selectedId === ch.id"
+              class="nc-tile"
+              :class="{
+                'is-active': selectedId === ch.id,
+                'is-scroll-featured': scrollOrderOf(ch.id) !== -1,
+              }"
+              :style="{ '--ch-color': ch.color }"
+              @click="selectChannel(ch.id)"
+            >
+              <span class="nc-tile-card">
+                <span v-if="scrollOrderOf(ch.id) !== -1" class="nc-tile-order" aria-hidden="true">
+                  0{{ scrollOrderOf(ch.id) + 1 }}
+                </span>
+                <svg class="nc-tile-svg" width="28" height="28" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <template v-if="ch.id === 'wecom'">
+                    <path d="M6.3 3.2c-2.3 0-4.1 1.6-4.1 3.6 0 1 .4 1.8 1.2 2.4l-.4 1.6 1.8-.8c.5.1.9.2 1.5.2 2.3 0 4.1-1.6 4.1-3.6S8.6 3.2 6.3 3.2Z" />
+                    <path d="M9.8 6.4c2.2 0 4 1.5 4 3.4 0 .9-.4 1.7-1.1 2.3l.4 1.5-1.7-.8c-.5.2-1 .2-1.6.2-2.2 0-4-1.5-4-3.3" />
+                  </template>
+                  <template v-else-if="ch.id === 'wecom_app'">
+                    <rect x="2.3" y="2.8" width="11.4" height="10.4" rx="2.1" />
+                    <path d="M4.9 6h6.2M4.9 8.6h3.8" />
+                    <circle cx="11.1" cy="10.2" r="1.15" fill="currentColor" stroke="none" />
+                  </template>
+                  <template v-else-if="ch.id === 'feishu'">
+                    <path d="M13.2 2.9c-3-.5-6 .6-7.8 2.9-1.3 1.6-1.7 3.6-1.3 5.7 2-.2 3.9-1.1 5.3-2.9 1.3-1.6 2.5-3.7 3.8-5.7Z" />
+                    <path d="M3.7 12.2 9.8 6.1M6.5 9.2h3.4M8 7.7V5.1" />
+                  </template>
+                  <template v-else-if="ch.id === 'dingtalk'">
+                    <path d="M9.4 1.9 3.8 8.6h3.8l-.9 5.5 5.9-7.5H8.4l1-4.7Z" />
+                  </template>
+                  <template v-else-if="ch.id === 'telegram'">
+                    <path d="M13.8 2.5 2.2 7l4.1 1.4 1.4 4.2 2.1-2.8 2.8 2 1.2-9.3Z" />
+                    <path d="m6.3 8.4 7.5-5.9" />
+                  </template>
+                  <template v-else-if="ch.id === 'kook'">
+                    <path d="M3.2 9.3V8a4.8 4.8 0 0 1 9.6 0v1.3" />
+                    <rect x="2.1" y="8.8" width="2.9" height="4.2" rx="1.2" />
+                    <rect x="11" y="8.8" width="2.9" height="4.2" rx="1.2" />
+                    <path d="M11.2 12.4c-.8.8-1.9 1.1-3.2 1.1" />
+                  </template>
+                  <template v-else-if="ch.id === 'webhook'">
+                    <circle cx="4" cy="4" r="1.7" />
+                    <circle cx="12" cy="4" r="1.7" />
+                    <circle cx="8" cy="12" r="1.7" />
+                    <path d="M5.7 4h4.6M4.4 5.7c0 2.4.9 4.5 3.6 5.1M11.6 5.7c0 2.4-.9 4.5-3.6 5.1" />
+                  </template>
+                  <template v-else>
+                    <rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6" />
+                    <path d="m2.9 4.6 5.1 4 5.1-4" />
+                  </template>
+                </svg>
+                <span
+                  v-if="selectedId === ch.id && scrollOrderOf(ch.id) !== -1"
+                  class="nc-tile-progress"
+                  aria-hidden="true"
+                >
+                  <i :style="{ transform: `scaleX(${Math.max(0.14, stepProgress)})` }"></i>
+                </span>
+              </span>
+              <span class="nc-tile-label">{{ ch.name }}</span>
+            </button>
+          </div>
 
-      <div class="lm-notify-body">
+          <div class="lm-notify-stage">
+            <div class="lm-notify-toolbar">
+              <div class="lnc-title">
+                <strong>{{ current.name }}</strong>
+                <span class="lnc-payload-tag">{{ activePayloadLabel }}</span>
+              </div>
+
+              <div class="lm-seg" role="group" aria-label="切换消息样式">
+                <button
+                  type="button"
+                  :class="{ 'is-active': mode === 'card' }"
+                  @click="mode = 'card'"
+                >
+                  {{ current.id === 'webhook' ? '默认完整事件' : '卡片 / 富媒体' }}
+                </button>
+                <button
+                  type="button"
+                  :class="{ 'is-active': mode === 'text' }"
+                  @click="mode = 'text'"
+                >
+                  {{ current.id === 'webhook' ? '自定义模板' : '纯文本模式' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="lm-notify-body">
+              <Transition name="nc-swap" mode="out-in">
+                <div :key="`${current.id}-${mode}`" class="nc-stage-inner">
         <!-- 1. WeCom Group Bot (wecom.py) -->
         <div v-if="current.id === 'wecom'" class="nc-canvas nc-canvas-wecom">
           <div class="nc-chat-row">
@@ -703,22 +795,212 @@ const activePayloadLabel = computed(() => {
         </div>
 
         <p class="lnc-summary">{{ current.summary }}</p>
+                </div>
+              </Transition>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Channel picker icon */
-.lnc-ch-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  display: inline-grid;
+/* Scroll-pinned notification showcase track */
+.nc-track {
+  position: relative;
+  height: 290vh;
+}
+
+.nc-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  padding: 58px 0 40px;
+}
+
+.nc-layout {
+  display: grid;
+  gap: clamp(20px, 3vh, 32px);
+}
+
+.nc-head {
+  max-width: 720px;
+}
+
+.nc-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 328px) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 34px);
+  align-items: start;
+}
+
+/* 2 x 4 Big Card + Bottom Label Picker */
+.nc-grid-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+.nc-tile {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+  text-align: center;
+  color: var(--lm-ink-sub);
+  transition: color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nc-tile:hover {
+  color: var(--lm-ink);
+  transform: translateY(-2px);
+}
+
+.nc-tile.is-active {
+  color: var(--lm-ink);
+}
+
+.nc-tile-card {
+  position: relative;
+  width: 100%;
+  height: 76px;
+  border-radius: 20px;
+  background: var(--lm-card);
+  display: grid;
   place-items: center;
-  flex-shrink: 0;
   color: var(--ch-color);
-  background: color-mix(in srgb, var(--ch-color) 14%, transparent);
+  overflow: hidden;
+  box-shadow: 0 4px 14px -10px rgba(15, 23, 42, 0.14);
+  transition:
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nc-tile:hover .nc-tile-card {
+  background: color-mix(in srgb, var(--ch-color) 10%, var(--lm-card));
+}
+
+.nc-tile.is-active .nc-tile-card {
+  background: color-mix(in srgb, var(--ch-color) 16%, var(--lm-card));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ch-color) 62%, transparent),
+    0 14px 28px -14px color-mix(in srgb, var(--ch-color) 42%, transparent);
+}
+
+.nc-tile-svg {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nc-tile.is-active .nc-tile-svg {
+  transform: scale(1.08);
+}
+
+.nc-tile-order {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  font-family: var(--lm-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--lm-ink-sub);
+  opacity: 0.6;
+}
+
+.nc-tile.is-active .nc-tile-order {
+  color: var(--ch-color);
+  opacity: 1;
+}
+
+.nc-tile-progress {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 7px;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ch-color) 20%, transparent);
+  overflow: hidden;
+}
+
+.nc-tile-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ch-color);
+  transform-origin: left center;
+  transition: transform 0.12s linear;
+}
+
+.nc-tile-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.nc-tile.is-active .nc-tile-label {
+  font-weight: 700;
+  color: var(--lm-ink);
+}
+
+.nc-stage-inner {
+  display: grid;
+  gap: 16px;
+}
+
+.nc-swap-enter-active,
+.nc-swap-leave-active {
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nc-swap-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.nc-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+@media (max-width: 980px) {
+  .nc-track {
+    height: auto;
+  }
+
+  .nc-pin {
+    position: static;
+    height: auto;
+    padding: 0;
+  }
+
+  .nc-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nc-grid-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .nc-tile-card {
+    height: 68px;
+  }
+
+  .nc-tile-progress {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .nc-grid-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .lnc-title {

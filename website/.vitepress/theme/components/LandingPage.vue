@@ -400,18 +400,9 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- 4. Authentic 8-Channel Notification Preview (cobalt) -->
-    <section id="notify" class="lm-section" data-lm-step="cobalt">
-      <div class="lm-wrap">
-        <div class="lm-section-head">
-          <h2 class="lm-title">八类通知渠道，<br />还原各端真实卡片样式</h2>
-          <p class="lm-sub">
-            下方展示严格对应后端实际发送结构：除通用 Webhook 外，七类渠道默认发送各自原生卡片或富媒体消息，并可随时按渠道切回纯文本。
-          </p>
-        </div>
-
-        <ChannelShowcase />
-      </div>
+    <!-- 4. Authentic 8-Channel Notification Preview (cobalt, scroll-pinned) -->
+    <section id="notify" class="lm-section lm-section-scrolly" data-lm-step="cobalt">
+      <ChannelShowcase />
     </section>
 
     <!-- 5. Multi-Platform Deployment Accordion Split (amber) -->
