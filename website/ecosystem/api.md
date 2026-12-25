@@ -47,8 +47,8 @@ curl -H "Authorization: Bearer $LIVE_MONITOR_TOKEN" \
 
 ```json
 {
-  "total": 4,
-  "live": 1,
+  "total": 11,
+  "live": 4,
   "live_streamers": [
     {
       "id": 1,
@@ -57,20 +57,20 @@ curl -H "Authorization: Bearer $LIVE_MONITOR_TOKEN" \
       "room_url": "https://live.bilibili.com/21452505",
       "nickname": "星夜观测台",
       "alias": null,
-      "group_name": "科技",
+      "group_name": "天文摄影",
       "enabled": true,
       "notify_enabled": true,
       "live_status": "live",
       "health_status": "healthy",
       "last_error": null,
-      "checked_at": "2026-12-24T20:15:00+00:00",
-      "title": "深空摄影后期交流",
-      "category": "知识",
+      "checked_at": "2026-12-24T20:15:00+08:00",
+      "title": "深空摄影后期交流 · 今晚整理猎户座星云素材",
+      "category": "知识 · 科技",
       "cover_url": "https://i0.hdslb.com/...",
       "avatar_url": "https://i0.hdslb.com/...",
       "viewer_count": null,
-      "live_started_at": "2026-12-24T20:00:00+00:00",
-      "last_ended_at": "2026-12-23T23:30:00+00:00",
+      "live_started_at": "2026-12-24T18:33:00+08:00",
+      "last_ended_at": "2026-12-24T01:40:00+08:00",
       "channel_ids": [1, 2]
     }
   ],
@@ -82,11 +82,11 @@ curl -H "Authorization: Bearer $LIVE_MONITOR_TOKEN" \
       "backoff_until": null,
       "alert_sent": 0,
       "last_error": null,
-      "total": 2,
+      "total": 3,
       "live": 1
     }
   },
-  "last_poll_at": "2026-12-24T20:15:00+00:00",
+  "last_poll_at": "2026-12-24T20:15:00+08:00",
   "alerts": 0
 }
 ```

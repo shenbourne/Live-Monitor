@@ -1,10 +1,73 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 
-const card2Tab = ref<'history' | 'rooms'>('history')
+const card2Tab = ref<'rooms' | 'history'>('rooms')
 const ganttRange = ref<'1d' | '3d' | '7d'>('3d')
+const selectedRoomPlatform = ref<'all' | 'bilibili' | 'douyin' | 'douyu' | 'huya'>('all')
 const selectedCookie = ref<'douyin' | 'bilibili' | 'huya' | 'douyu'>('douyin')
+
+// Unified demo database matching homepage InterfaceShowcase & ChannelShowcase
+const demoRooms = [
+  {
+    id: 1,
+    name: '星夜观测台',
+    initial: '星',
+    platform: 'bilibili' as const,
+    platformShort: 'B站',
+    group: '天文摄影',
+    title: '深空摄影后期交流 · 今晚整理猎户座星云素材',
+    statusLabel: '直播中 1小时42分',
+    meta: '开播 1小时42分',
+    color: '#262159',
+    coverBg: 'radial-gradient(circle at 68% 35%, rgba(168,85,247,.5), transparent 60%), linear-gradient(135deg, #0b1129, #262159)',
+  },
+  {
+    id: 2,
+    name: '林间电台FM',
+    initial: '林',
+    platform: 'douyin' as const,
+    platformShort: '抖音',
+    group: '音乐电台',
+    title: '深夜黑胶与 Lo-Fi 歌单循环 · 伴读学习室',
+    statusLabel: '直播中 54分',
+    meta: '开播 54分',
+    color: '#4a1b33',
+    coverBg: 'radial-gradient(circle at 68% 35%, rgba(251,113,133,.5), transparent 60%), linear-gradient(135deg, #1d1022, #4a1b33)',
+  },
+  {
+    id: 3,
+    name: '硬件实验室',
+    initial: '硬',
+    platform: 'douyu' as const,
+    platformShort: '斗鱼',
+    group: '折腾硬件',
+    title: 'NAS 静音风道改造实测 + 功耗曲线记录',
+    statusLabel: '直播中 2小时18分',
+    meta: '开播 2小时18分',
+    color: '#123e52',
+    coverBg: 'radial-gradient(circle at 68% 35%, rgba(56,189,248,.48), transparent 60%), linear-gradient(135deg, #0b1c26, #123e52)',
+  },
+  {
+    id: 4,
+    name: '周末下棋局',
+    initial: '周',
+    platform: 'huya' as const,
+    platformShort: '虎牙',
+    group: '棋牌休闲',
+    title: '五分钟快棋复盘 · 观众挑战赛',
+    statusLabel: '直播中 36分',
+    meta: '开播 36分',
+    color: '#4a310e',
+    coverBg: 'radial-gradient(circle at 68% 35%, rgba(251,191,36,.48), transparent 60%), linear-gradient(135deg, #1f170a, #4a310e)',
+  },
+]
+
+const filteredRooms = computed(() =>
+  selectedRoomPlatform.value === 'all'
+    ? demoRooms
+    : demoRooms.filter((r) => r.platform === selectedRoomPlatform.value)
+)
 
 const cookiePlatforms = [
   { key: 'douyin' as const, name: '抖音', configured: true },
@@ -102,6 +165,7 @@ const heatWeeks = [
               <div class="mp-gr"><i style="background:#e24989"></i><span>星夜观测台</span></div>
               <div class="mp-gr"><i style="background:#fe6b00"></i><span>林间电台FM</span></div>
               <div class="mp-gr"><i style="background:#13a9ce"></i><span>硬件实验室</span></div>
+              <div class="mp-gr"><i style="background:#f7a600"></i><span>周末下棋局</span></div>
             </div>
             <div class="mp-gantt-right">
               <div class="mp-mline" style="left: 34%"></div>
@@ -124,6 +188,10 @@ const heatWeeks = [
                 <span class="mp-gbar" style="left: 10%; width: 20%; background: #13a9ce">风道实测</span>
                 <span class="mp-gbar" style="left: 66%; width: 20%; background: #13a9ce">NAS压测</span>
               </div>
+              <div class="mp-gr mp-trow">
+                <span class="mp-gbar" style="left: 36%; width: 16%; background: #f7a600">快棋局</span>
+                <span class="mp-gbar" style="left: 78%; width: 8%; background: #f7a600">挑战</span>
+              </div>
             </div>
           </div>
         </div>
@@ -140,20 +208,70 @@ const heatWeeks = [
       </figcaption>
     </figure>
 
-    <!-- 2. 两栏直播间卡片与主播历史 (pages/room-history + rooms.jpg) -->
+    <!-- 2. 两栏直播间卡片与主播历史 (pages/rooms + pages/room-history) -->
     <figure class="mp-item">
       <div class="mp-phone">
         <div class="mp-wxbar">
-          <span class="mp-wxtitle">{{ card2Tab === 'history' ? '主播历史' : '直播间' }}</span>
-          <div class="mp-mini-switch" role="group" aria-label="切换主播历史或两栏卡片">
-            <button type="button" :class="{ active: card2Tab === 'history' }" @click="card2Tab = 'history'">历史</button>
+          <span class="mp-wxtitle">{{ card2Tab === 'rooms' ? '直播间' : '主播历史' }}</span>
+          <div class="mp-mini-switch" role="group" aria-label="切换两栏卡片或主播历史">
             <button type="button" :class="{ active: card2Tab === 'rooms' }" @click="card2Tab = 'rooms'">两栏</button>
+            <button type="button" :class="{ active: card2Tab === 'history' }" @click="card2Tab = 'history'">历史</button>
           </div>
         </div>
 
-        <!-- Real screenshot of Two-Column Rooms -->
-        <div v-if="card2Tab === 'rooms'" class="mp-real-wrap">
-          <img :src="withBase('/miniprogram/rooms.jpg')" alt="微信小程序两栏紧凑直播间卡片实拍" />
+        <!-- 1:1 WXML/WXSS rendering of pages/rooms (unified demo DB) -->
+        <div v-if="card2Tab === 'rooms'" class="mp-screen mp-rooms">
+          <div class="mp-rooms-head">
+            <div>
+              <div class="mp-h1">直播间</div>
+              <div class="mp-muted">监控列表 · 点击卡片管理直播间</div>
+            </div>
+            <span class="mp-lastpoll">上次检测 20:15:00 ↻</span>
+          </div>
+
+          <div class="mp-rfilters">
+            <button
+              v-for="pf in [
+                { key: 'all', label: '全部' },
+                { key: 'bilibili', label: 'B站' },
+                { key: 'douyin', label: '抖音' },
+                { key: 'douyu', label: '斗鱼' },
+                { key: 'huya', label: '虎牙' },
+              ] as const"
+              :key="pf.key"
+              type="button"
+              class="mp-fpill"
+              :class="{ active: selectedRoomPlatform === pf.key }"
+              @click="selectedRoomPlatform = pf.key"
+            >
+              {{ pf.label }}
+            </button>
+          </div>
+          <div class="mp-rgroup">分组：全部分组 ▾</div>
+
+          <div class="mp-room-grid">
+            <div v-for="room in filteredRooms" :key="room.id" class="mp-rcard is-live">
+              <div class="mp-rcover" :style="{ background: room.coverBg }">
+                <div class="mp-rtopline">
+                  <span class="mp-rplat" :class="`rp-${room.platform}`">{{ room.platformShort }}</span>
+                  <span class="mp-rstatus"><i class="mp-rdot"></i>{{ room.statusLabel }}</span>
+                </div>
+              </div>
+              <div class="mp-rbody">
+                <div class="mp-rav" :style="{ background: room.color }">{{ room.initial }}</div>
+                <div class="mp-rinfo">
+                  <div class="mp-rnameline">
+                    <b>{{ room.name }}</b>
+                    <span>{{ room.group }}</span>
+                  </div>
+                  <div class="mp-rtitle">{{ room.title }}</div>
+                  <div class="mp-rmeta">{{ room.meta }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <span class="mp-fab" aria-hidden="true">+</span>
         </div>
 
         <!-- 1:1 WXML/WXSS rendering of pages/room-history -->
@@ -249,10 +367,15 @@ const heatWeeks = [
             </div>
           </div>
         </div>
+        <div v-if="card2Tab === 'rooms'" class="mp-tabbar">
+          <span class="is-on">直播间</span>
+          <span>概览</span>
+          <span>设置</span>
+        </div>
       </div>
       <figcaption class="mp-cap">
         <strong>两栏卡片与主播历史</strong>
-        <span>点击右上角可切换「主播历史（热力图+跨午夜单轨）」与「两栏直播间实拍」</span>
+        <span>与主页同一演示库（4 在线 / 11 监控），点击右上角可切换「两栏直播间」与「主播历史（热力图+跨午夜单轨）」</span>
       </figcaption>
     </figure>
 
@@ -770,7 +893,7 @@ const heatWeeks = [
 
 .mp-gh,
 .mp-gr {
-  height: 36px;
+  height: 30px;
   border-bottom: 1px solid #edf2ee;
   display: flex;
   align-items: center;
@@ -833,9 +956,9 @@ const heatWeeks = [
 
 .mp-gbar {
   position: absolute;
-  top: 9px;
-  height: 18px;
-  line-height: 18px;
+  top: 6px;
+  height: 17px;
+  line-height: 17px;
   padding: 0 4px;
   border-radius: 5px;
   color: #ffffff !important;
@@ -843,6 +966,202 @@ const heatWeeks = [
   font-weight: 600;
   z-index: 1;
   box-shadow: 0 2px 5px rgba(18, 80, 60, 0.16);
+}
+
+/* Screen 2A: rooms.wxml two-column compact cards */
+.mp-rooms {
+  position: relative;
+}
+
+.mp-rooms-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.mp-lastpoll {
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: #eaf5ef;
+  color: #14765e;
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mp-rfilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mp-fpill {
+  border: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #65776d;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.mp-fpill.active {
+  background: #d8f1e5;
+  color: #08775a;
+  font-weight: 700;
+}
+
+.mp-rgroup {
+  margin: 6px 0 8px;
+  font-size: 10px;
+  color: #65766d;
+}
+
+.mp-room-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mp-rcard {
+  overflow: hidden;
+  border: 1px solid #9edcc1;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(26, 55, 44, 0.055);
+}
+
+.mp-rcover {
+  position: relative;
+  height: 76px;
+}
+
+.mp-rtopline {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.mp-rplat {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.mp-rplat.rp-bilibili { background: rgba(202, 80, 137, 0.9); }
+.mp-rplat.rp-douyin { background: rgba(20, 28, 37, 0.85); }
+.mp-rplat.rp-douyu { background: rgba(214, 104, 46, 0.92); }
+.mp-rplat.rp-huya { background: rgba(165, 113, 35, 0.92); }
+
+.mp-rstatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(8, 105, 79, 0.88);
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-rdot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #18bc88;
+  flex-shrink: 0;
+}
+
+.mp-rbody {
+  padding: 7px 7px 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.mp-rav {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mp-rinfo {
+  min-width: 0;
+  flex: 1;
+}
+
+.mp-rnameline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mp-rnameline b {
+  font-size: 10.5px;
+  color: #18332a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-rnameline span {
+  font-size: 8.5px;
+  color: #65766d;
+  white-space: nowrap;
+}
+
+.mp-rtitle {
+  margin-top: 2px;
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: #52675d;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mp-rmeta {
+  margin-top: 3px;
+  font-size: 9px;
+  color: #718078;
+}
+
+.mp-fab {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #12866a;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 300;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(18, 134, 106, 0.35);
 }
 
 /* Screen 2: room-history */
