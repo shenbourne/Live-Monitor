@@ -6,14 +6,20 @@ export interface ChangelogEntry {
   highlights: string[]
 }
 
+const VERSION = '1.5.0'
+const TAG = `v${VERSION}`
+const GITHUB_REPO = 'https://github.com/shenbourne/Live-Monitor'
+const EXTENSION_ZIP_NAME = `live-monitor-extension-${TAG}.zip`
+
 export const RELEASE = {
-  version: '1.5.0',
-  tag: 'v1.5.0',
+  version: VERSION,
+  tag: TAG,
   date: '2026-12-24',
+  extensionZipName: EXTENSION_ZIP_NAME,
   dockerImage: 'shenbourne/live-monitor',
   dockerTag: 'latest',
   dockerPinnedImage:
-    'shenbourne/live-monitor:1.5.0@sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5',
+    `shenbourne/live-monitor:${VERSION}@sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5`,
   dockerDigest: 'sha256:5bf20bfed1699f777ebc9a25efc0cab17855d3135596d1256e38a55c9d00eca5',
   fnos: {
     appName: 'live-monitor',
@@ -27,12 +33,11 @@ export const RELEASE = {
   links: {
     home: 'https://app.shenb.net/',
     docsBase: 'https://app.shenb.net/Live-Monitor/',
-    github: 'https://github.com/shenbourne/Live-Monitor',
-    issues: 'https://github.com/shenbourne/Live-Monitor/issues',
-    releases: 'https://github.com/shenbourne/Live-Monitor/releases',
-    extensionZip:
-      'https://github.com/shenbourne/Live-Monitor/releases/download/v1.5.0/live-monitor-extension-v1.5.0.zip',
-    tags: 'https://github.com/shenbourne/Live-Monitor/tags',
+    github: GITHUB_REPO,
+    issues: `${GITHUB_REPO}/issues`,
+    releases: `${GITHUB_REPO}/releases`,
+    extensionZip: `${GITHUB_REPO}/releases/download/${TAG}/${EXTENSION_ZIP_NAME}`,
+    tags: `${GITHUB_REPO}/tags`,
     dockerHub: 'https://hub.docker.com/r/shenbourne/live-monitor',
     fnDepot: 'https://github.com/shenbourne/fnOS-Appstore',
   },

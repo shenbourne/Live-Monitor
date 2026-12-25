@@ -1,0 +1,66 @@
+name: Package Extension to Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.5.0); defaults to current ref name'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run browser-extension unit tests
+        working-directory: browser-extension
+        run: node --test
+
+      - name: Build extension zip archive
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          ZIP_NAME="live-monitor-extension-${TAG}.zip"
+          echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
+          python3 - "$ZIP_NAME" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+
+          zip_path = Path(sys.argv[1])
+          ext_root = Path("browser-extension")
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for p in sorted(ext_root.rglob("*")):
+                  if p.is_dir():
+                      continue
+                  rel = p.relative_to(ext_root)
+                  if rel.parts[0] == "tests":
+                      continue
+                  zf.write(p, arcname=str(Path("browser-extension") / rel))
+          PY
+          sha256sum "$ZIP_NAME"
+
+      - name: Upload archive to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$ZIP_NAME" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$ZIP_NAME" \
+              --title "Live Monitor $RELEASE_TAG" \
+              --generate-notes
+          fi

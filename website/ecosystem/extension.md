@@ -1,10 +1,14 @@
+<script setup lang="ts">
+import { RELEASE } from '../.vitepress/data/release'
+</script>
+
 # Chrome / Edge Cookie 同步扩展
 
 仓库 `browser-extension/` 目录提供了一个纯原生、零构建步骤的 **Manifest V3 浏览器扩展**，用于一键读取本机 Chrome / Edge 中已登录的 **抖音、哔哩哔哩、虎牙、斗鱼** Cookie（包含浏览器脚本无法直接读取的 `HttpOnly` 关键项），并通过 Live Monitor 官方 **Bearer 鉴权**安全同步到你的自建实例。
 
 ## 安装加载（MV3）
 
-1. 从 [GitHub Release v1.5.0](https://github.com/shenbourne/Live-Monitor/releases/download/v1.5.0/live-monitor-extension-v1.5.0.zip) 下载独立的 `live-monitor-extension-v1.5.0.zip` 并解压得到 `browser-extension` 文件夹（或直接使用克隆仓库内的 `browser-extension/` 目录）。
+1. 从 <a :href="RELEASE.links.extensionZip" target="_blank" rel="noreferrer">GitHub Release {{ RELEASE.tag }}</a> 下载独立的 <code>{{ RELEASE.extensionZipName }}</code> 并解压得到 `browser-extension` 文件夹（或直接使用克隆仓库内的 `browser-extension/` 目录）。
 2. 在 Chrome 地址栏打开 `chrome://extensions/`（或在 Edge 中打开 `edge://extensions/`）。
 3. 开启右上角的 **「开发者模式」**。
 4. 点击 **「加载已解压的扩展程序」**，选择解压后的 `browser-extension` 目录即可完成安装。
