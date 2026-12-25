@@ -3,6 +3,7 @@ import type { Theme } from 'vitepress'
 import LandingPage from './components/LandingPage.vue'
 import ComposeGenerator from './components/ComposeGenerator.vue'
 import MiniProgramShowcase from './components/MiniProgramShowcase.vue'
+import MiniProgramQrCard from './components/MiniProgramQrCard.vue'
 import FnosShowcase from './components/FnosShowcase.vue'
 import GuideIntroVisuals from './components/GuideIntroVisuals.vue'
 import GuideUsageVisuals from './components/GuideUsageVisuals.vue'
@@ -19,6 +20,7 @@ export default {
     app.component('LandingPage', LandingPage)
     app.component('ComposeGenerator', ComposeGenerator)
     app.component('MiniProgramShowcase', MiniProgramShowcase)
+    app.component('MiniProgramQrCard', MiniProgramQrCard)
     app.component('FnosShowcase', FnosShowcase)
     app.component('GuideIntroVisuals', GuideIntroVisuals)
     app.component('GuideUsageVisuals', GuideUsageVisuals)

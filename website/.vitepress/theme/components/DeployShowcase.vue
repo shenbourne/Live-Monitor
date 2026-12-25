@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { withBase } from 'vitepress'
 import { RELEASE } from '../../data/release'
+import MiniProgramQrCard from './MiniProgramQrCard.vue'
 
 type DeployId = 'docker' | 'fnos' | 'clients' | 'source'
 
@@ -55,11 +56,11 @@ docker pull ${RELEASE.dockerPinnedImage}`,
   {
     id: 'clients',
     label: '微信小程序与浏览器扩展',
-    badge: '免构建 · lmcfg://',
-    desc: '小程序与 Chrome / Edge MV3 扩展均无需构建依赖即可直接加载，通过单行 lmcfg:// 紧凑串在多端无损同步连接信息与 Cloudflare Access 令牌。',
-    points: ['小程序支持体验版通道', '扩展一键同步四平台 Cookie', '支持 lmcfg:// 与 JSON 粘贴'],
+    badge: '正式版已上线',
+    desc: '微信扫码或搜一搜「Live 追播看板」即可直接使用正式版小程序，也可免构建自行部署；Chrome / Edge MV3 扩展一键同步四平台 Cookie，通过单行 lmcfg:// 紧凑串在多端无损互通连接配置。',
+    points: ['微信扫码即用「Live 追播看板」', '扩展一键同步四平台 Cookie', '支持 lmcfg:// 与 JSON 粘贴'],
     fileLabel: 'lmcfg:// 多端同步',
-    code: `# 1. 微信开发者工具直接导入 miniprogram/ 目录
+    code: `# 1. 微信扫码或搜一搜「Live 追播看板」打开小程序（也可导入 miniprogram/ 自建）
 # 2. Chrome / Edge 开发者模式加载已解压扩展 browser-extension/
 # 3. 任意一端导出单行配置串，粘贴到另一端即可完成连接：
 lmcfg://<base64url(utf8-json)>`,
@@ -220,6 +221,8 @@ onBeforeUnmount(() => {
                 <div class="lm-deploy-points">
                   <span v-for="pt in currentDeploy.points" :key="pt">{{ pt }}</span>
                 </div>
+
+                <MiniProgramQrCard v-if="currentDeploy.id === 'clients'" compact />
 
                 <div class="lm-code-box">
                   <div class="lm-code-head">
