@@ -45,14 +45,20 @@ const summaryText = computed(() => {
         <span><code>{{ RELEASE.extensionZipName }}</code> · Manifest V3 · Chrome / Edge</span>
       </div>
     </div>
-    <div class="eg-dl-actions">
-      <a :href="RELEASE.links.extensionZip" target="_blank" rel="noreferrer" class="eg-dl-btn is-primary">
-        ↓ 直接下载扩展包
-      </a>
-      <a :href="RELEASE.links.releasePage" target="_blank" rel="noreferrer" class="eg-dl-btn">
-        查看 Release ↗
-      </a>
-    </div>
+    <a
+      :href="RELEASE.links.extensionZip"
+      target="_blank"
+      rel="noreferrer"
+      class="eg-dl-icon-btn"
+      :title="`下载 ${RELEASE.extensionZipName}`"
+      :aria-label="`下载 ${RELEASE.extensionZipName}`"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v12" />
+        <path d="m7 10 5 5 5-5" />
+        <path d="M5 20h14" />
+      </svg>
+    </a>
   </div>
 
   <!-- Scene 1: chrome://extensions/ MV3 Unpacked Install -->
@@ -302,7 +308,7 @@ const summaryText = computed(() => {
 /* Scene 0: Standalone Direct Download Action Bar */
 .eg-dl-bar {
   margin: 14px 0 18px;
-  padding: 13px 15px;
+  padding: 12px 14px;
   border-radius: 13px;
   border: 1px solid rgba(79, 70, 229, 0.28);
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.06), var(--vp-c-bg-soft));
@@ -310,7 +316,6 @@ const summaryText = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
 }
 
 .eg-dl-info {
@@ -343,49 +348,32 @@ const summaryText = computed(() => {
 .eg-dl-text span {
   font-size: 11.5px;
   color: var(--vp-c-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .eg-dl-text code {
   font-size: 11px;
 }
 
-.eg-dl-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.eg-dl-btn {
+.eg-dl-icon-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1) !important;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none !important;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
-}
-
-.eg-dl-btn:hover {
-  border-color: var(--vp-c-brand-1);
-  color: var(--vp-c-brand-1) !important;
-}
-
-.eg-dl-btn.is-primary {
   background: #4f46e5;
-  border-color: #4f46e5;
   color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+  text-decoration: none !important;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+  transition: transform 0.12s ease, background 0.15s ease;
 }
 
-.eg-dl-btn.is-primary:hover {
+.eg-dl-icon-btn:hover {
   background: #4338ca;
-  border-color: #4338ca;
   color: #ffffff !important;
   transform: translateY(-1px);
 }
