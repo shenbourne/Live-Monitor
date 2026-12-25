@@ -4,7 +4,7 @@ import { withBase } from 'vitepress'
 import { RELEASE } from '../../data/release'
 
 defineProps<{
-  scene: 'install' | 'sync' | 'lmcfg'
+  scene: 'download' | 'install' | 'sync' | 'lmcfg'
 }>()
 
 type ExtPlatform = 'douyin' | 'bilibili' | 'huya' | 'douyu'
@@ -36,8 +36,27 @@ const summaryText = computed(() => {
 </script>
 
 <template>
+  <!-- Scene 0: Standalone Direct Download Action Bar -->
+  <div v-if="scene === 'download'" class="eg-dl-bar">
+    <div class="eg-dl-info">
+      <img :src="withBase('/icon.png')" alt="" class="eg-dl-ico" />
+      <div class="eg-dl-text">
+        <strong>Live-Monitor Cookie 同步扩展 {{ RELEASE.tag }}</strong>
+        <span><code>{{ RELEASE.extensionZipName }}</code> · Manifest V3 · Chrome / Edge</span>
+      </div>
+    </div>
+    <div class="eg-dl-actions">
+      <a :href="RELEASE.links.extensionZip" target="_blank" rel="noreferrer" class="eg-dl-btn is-primary">
+        ↓ 直接下载扩展包
+      </a>
+      <a :href="RELEASE.links.releasePage" target="_blank" rel="noreferrer" class="eg-dl-btn">
+        查看 Release ↗
+      </a>
+    </div>
+  </div>
+
   <!-- Scene 1: chrome://extensions/ MV3 Unpacked Install -->
-  <figure v-if="scene === 'install'" class="eg-wrap">
+  <figure v-else-if="scene === 'install'" class="eg-wrap">
     <div class="eg-chrome">
       <div class="eg-ch-bar">
         <div class="eg-ch-left">
@@ -278,6 +297,97 @@ const summaryText = computed(() => {
 <style scoped>
 .eg-wrap {
   margin: 18px 0 26px;
+}
+
+/* Scene 0: Standalone Direct Download Action Bar */
+.eg-dl-bar {
+  margin: 14px 0 18px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  border: 1px solid rgba(79, 70, 229, 0.28);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.06), var(--vp-c-bg-soft));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.eg-dl-info {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.eg-dl-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.eg-dl-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.eg-dl-text strong {
+  font-size: 13.5px;
+  color: var(--vp-c-text-1);
+}
+
+.eg-dl-text span {
+  font-size: 11.5px;
+  color: var(--vp-c-text-2);
+}
+
+.eg-dl-text code {
+  font-size: 11px;
+}
+
+.eg-dl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.eg-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1) !important;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.eg-dl-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1) !important;
+}
+
+.eg-dl-btn.is-primary {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+}
+
+.eg-dl-btn.is-primary:hover {
+  background: #4338ca;
+  border-color: #4338ca;
+  color: #ffffff !important;
+  transform: translateY(-1px);
 }
 
 .eg-cap {

@@ -36,6 +36,7 @@ export const RELEASE = {
     github: GITHUB_REPO,
     issues: `${GITHUB_REPO}/issues`,
     releases: `${GITHUB_REPO}/releases`,
+    releasePage: `${GITHUB_REPO}/releases/tag/${TAG}`,
     extensionZip: `${GITHUB_REPO}/releases/download/${TAG}/${EXTENSION_ZIP_NAME}`,
     tags: `${GITHUB_REPO}/tags`,
     dockerHub: 'https://hub.docker.com/r/shenbourne/live-monitor',

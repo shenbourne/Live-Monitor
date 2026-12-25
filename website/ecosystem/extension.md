@@ -8,7 +8,9 @@ import { RELEASE } from '../.vitepress/data/release'
 
 ## 安装加载（MV3）
 
-1. 从 <a :href="RELEASE.links.extensionZip" target="_blank" rel="noreferrer">GitHub Release {{ RELEASE.tag }}</a> 下载独立的 <code>{{ RELEASE.extensionZipName }}</code> 并解压得到 `browser-extension` 文件夹（或直接使用克隆仓库内的 `browser-extension/` 目录）。
+<ExtensionGuideVisuals scene="download" />
+
+1. 点击上方按钮直接下载，或前往 <a :href="RELEASE.links.releasePage" target="_blank" rel="noreferrer">GitHub Release {{ RELEASE.tag }}</a> 下载独立的 <code>{{ RELEASE.extensionZipName }}</code> 并解压得到 `browser-extension` 文件夹（也可直接使用克隆仓库内的 `browser-extension/` 目录）。
 2. 在 Chrome 地址栏打开 `chrome://extensions/`（或在 Edge 中打开 `edge://extensions/`）。
 3. 开启右上角的 **「开发者模式」**。
 4. 点击 **「加载已解压的扩展程序」**，选择解压后的 `browser-extension` 目录即可完成安装。
