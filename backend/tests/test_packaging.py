@@ -54,7 +54,7 @@ def test_fnos_packaging_patch_can_reuse_published_image():
     manifest = read_manifest()
     compose = yaml.safe_load((ROOT / "packaging/fnos/app/docker/docker-compose.yaml").read_text(encoding="utf-8"))
     image = compose["services"]["live-monitor"]["image"]
-    assert manifest["version"] == "1.5.0"
+    assert manifest["version"] == "1.5.1"
     assert image == FNOS_PUBLISHED_IMAGE
 
 

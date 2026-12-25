@@ -6,7 +6,7 @@ export interface ChangelogEntry {
   highlights: string[]
 }
 
-const VERSION = '1.5.0'
+const VERSION = '1.5.1'
 const TAG = `v${VERSION}`
 const GITHUB_REPO = 'https://github.com/shenbourne/Live-Monitor'
 const EXTENSION_ZIP_NAME = `live-monitor-extension-${TAG}.zip`
@@ -14,7 +14,7 @@ const EXTENSION_ZIP_NAME = `live-monitor-extension-${TAG}.zip`
 export const RELEASE = {
   version: VERSION,
   tag: TAG,
-  date: '2026-12-24',
+  date: '2026-12-26',
   extensionZipName: EXTENSION_ZIP_NAME,
   dockerImage: 'shenbourne/live-monitor',
   dockerTag: 'latest',
@@ -45,6 +45,17 @@ export const RELEASE = {
 } as const
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.5.1',
+    date: '2026-12-26',
+    tag: 'v1.5.1',
+    summary: 'Web 端内置场景化官网文档直链，修复扩展同步后全量检测超时误报',
+    highlights: [
+      'Web 看板顶栏、概览页、异常提醒、平台告警条、设置页及全部八类通知渠道编辑弹窗接入官网图文配置与排查直链。',
+      '修复 Chrome / Edge Cookie 同步扩展在抖音等大批量直播间场景下，Cookie 已成功写入但后续全量检测超过 60 秒误报「同步失败」的问题。',
+      '新增 v* 标签自动打包上传扩展独立压缩包（live-monitor-extension-vX.Y.Z.zip）至 GitHub Release 的工作流。',
+    ],
+  },
   {
     version: '1.5.0',
     date: '2026-12-24',

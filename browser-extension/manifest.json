@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Live-Monitor Cookie 同步",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "一键读取本机直播平台 Cookie 并通过正式 Bearer 鉴权同步至自建 Live-Monitor 实例",
   "permissions": [
     "cookies",
