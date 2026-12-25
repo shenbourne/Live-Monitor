@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { withBase } from 'vitepress'
 
 defineProps<{
   scene: 'add-streamer' | 'debounce' | 'overview-gantt' | 'history-overnight' | 'douyin-cookie'
@@ -167,6 +168,31 @@ const histStats = computed(() => {
     return { count: '24 场', total: '58小时15分', avg: '2小时25分', peak: '20:00 – 01:00' }
   }
   return { count: '86 场', total: '214小时40分', avg: '2小时30分', peak: '20:00 – 01:00' }
+})
+
+// Real browser-extension/popup.html + lib/cookies.js platform specs
+type ExtPlatform = 'douyin' | 'bilibili' | 'huya' | 'douyu'
+const extPlatform = ref<ExtPlatform>('douyin')
+const extCheckAfterSync = ref(true)
+const extPlatforms: Array<{
+  key: ExtPlatform
+  name: string
+  dot: string
+  count: number
+  httpOnly: number
+  fields: string[]
+}> = [
+  { key: 'douyin', name: '抖音', dot: '#e11d48', count: 18, httpOnly: 5, fields: ['ttwid', 'sessionid'] },
+  { key: 'bilibili', name: 'B站', dot: '#2563eb', count: 14, httpOnly: 3, fields: ['SESSDATA', 'bili_jct', 'DedeUserID'] },
+  { key: 'huya', name: '虎牙', dot: '#d97706', count: 11, httpOnly: 2, fields: ['yyuid', 'udb_uid'] },
+  { key: 'douyu', name: '斗鱼', dot: '#ea580c', count: 12, httpOnly: 3, fields: ['acf_uid', 'acf_auth'] },
+]
+const activeExtSpec = computed(
+  () => extPlatforms.find((item) => item.key === extPlatform.value) ?? extPlatforms[0],
+)
+const activeExtSummaryText = computed(() => {
+  const s = activeExtSpec.value
+  return `${s.name}：已读取 ${s.count} 项（含 ${s.fields.map((f) => `${f} ✓`).join('、')}）`
 })
 
 // 14 weeks x 7 days deterministic heatmap levels (0..4)
@@ -515,41 +541,76 @@ const heatmapWeeks = [
         </div>
       </div>
 
-      <!-- Right: Extension Sync + Web Settings -->
-      <div class="gu-panel">
-        <div class="gu-panel-head">
-          <strong>两种 Cookie 更新入口</strong>
-          <span class="gu-tag-mono">Fernet 加密保存</span>
+      <!-- Right: Authentic browser-extension/popup.html UI -->
+      <div class="gu-ext-shell">
+        <header class="gu-ext-header">
+          <div class="gu-ext-brand">
+            <img :src="withBase('/icon.png')" alt="Live-Monitor" class="gu-ext-icon" width="26" height="26" />
+            <div class="gu-ext-btext">
+              <strong>Live-Monitor</strong>
+              <span>Cookie 同步助手 · Bearer 鉴权</span>
+            </div>
+          </div>
+          <span class="gu-ext-pill">Bearer 已就绪</span>
+        </header>
+
+        <section class="gu-ext-card">
+          <div class="gu-ext-chead">
+            <span class="gu-ext-slabel">选择平台</span>
+            <span class="gu-ext-link">重新检测</span>
+          </div>
+
+          <div class="gu-ext-tabs" role="tablist" aria-label="直播平台">
+            <button
+              v-for="item in extPlatforms"
+              :key="item.key"
+              type="button"
+              role="tab"
+              class="gu-ext-tab"
+              :class="{ 'is-active': extPlatform === item.key }"
+              :aria-selected="extPlatform === item.key"
+              @click="extPlatform = item.key"
+            >
+              <span class="gu-ext-dot" :style="{ background: item.dot }"></span>{{ item.name }}
+            </button>
+          </div>
+
+          <div class="gu-ext-summary">
+            <div class="gu-ext-stext">{{ activeExtSummaryText }}</div>
+            <div class="gu-ext-badges">
+              <span v-for="field in activeExtSpec.fields" :key="field" class="gu-ext-badge is-ok">
+                {{ field }} ✓
+              </span>
+              <span class="gu-ext-badge is-meta">含 HttpOnly ×{{ activeExtSpec.httpOnly }}</span>
+            </div>
+          </div>
+
+          <label class="gu-ext-chk">
+            <input v-model="extCheckAfterSync" type="checkbox" />
+            <span>同步后立即刷新检测并回读平台状态</span>
+          </label>
+
+          <div class="gu-ext-actions">
+            <span class="gu-ext-btn is-primary">一键同步到 Live-Monitor</span>
+            <span class="gu-ext-btn is-secondary">复制 Header 字符串</span>
+          </div>
+        </section>
+
+        <div class="gu-ext-config">
+          <span>连接配置</span>
+          <span class="gu-ext-tstate">已缓存 Bearer Token</span>
+          <span class="gu-ext-caret" aria-hidden="true">▾</span>
         </div>
 
-        <div class="gu-sync-card">
-          <div class="gu-sync-badge">推荐 · Chrome / Edge 扩展</div>
-          <div class="gu-sync-flow">
-            <span>登录 live.douyin.com</span>
-            <i>→</i>
-            <span>读取含 HttpOnly Cookie</span>
-            <i>→</i>
-            <span class="is-accent">一键推送实例</span>
-          </div>
-        </div>
-
-        <div class="gu-set-mock">
-          <div class="gu-set-row">
-            <span>系统设置 → 抖音 Cookie</span>
-            <span class="gu-set-status">已配置（加密）</span>
-          </div>
-          <div class="gu-set-input">ttwid=1%7C...; s_v_web_id=verify_...; sessionid=••••••••</div>
-          <div class="gu-set-actions">
-            <span class="gu-btn primary">保存并立即检测</span>
-            <span class="gu-btn">清空 Cookie</span>
-          </div>
-        </div>
+        <footer class="gu-ext-footer">
+          最近同步：{{ activeExtSpec.name }}（{{ activeExtSpec.count }} 项）· 20:12:08
+        </footer>
       </div>
     </div>
 
     <figcaption class="gu-cap">
-      <strong>抖音串行防风控机制与 Cookie 维护方式</strong>
-      <span>内置单路串行与随机间隔降低风控概率；触发「检测受限」时可通过浏览器扩展一键同步或到系统设置手动粘贴恢复。</span>
+      <strong>抖音串行防风控队列与 Chrome / Edge Cookie 同步扩展</strong>
+      <span>单路串行与随机间隔控制请求节奏；受限时打开浏览器扩展读取含 HttpOnly 的 Cookie 一键同步并刷新检测。</span>
     </figcaption>
   </figure>
 </template>
@@ -1404,16 +1465,22 @@ const heatmapWeeks = [
 /* Scene 5: Douyin Anti-Risk & Cookie */
 .gu-dy-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 12px;
+  align-items: stretch;
+}
+
+.gu-dy-grid > .gu-panel {
+  display: flex;
+  flex-direction: column;
 }
 
 .gu-queue {
-  padding: 12px;
+  padding: 14px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .gu-q-node {
@@ -1446,7 +1513,7 @@ const heatmapWeeks = [
 :global(.dark) .gu-q-wait { color: #fbbf24; }
 
 .gu-limit-card {
-  margin: 0 12px 12px;
+  margin: auto 12px 12px;
   padding: 9px 10px;
   border-radius: 9px;
   background: rgba(245, 158, 11, 0.08);
@@ -1485,97 +1552,285 @@ const heatmapWeeks = [
   color: var(--vp-c-text-2);
 }
 
-.gu-sync-card {
-  margin: 12px 12px 10px;
-  padding: 9px 10px;
-  border-radius: 9px;
-  background: rgba(79, 70, 229, 0.06);
-  border: 1px solid rgba(79, 70, 229, 0.28);
+/* Authentic browser-extension/popup.css styles */
+.gu-ext-shell {
+  --ext-bg: #f5f7fa;
+  --ext-surf: #ffffff;
+  --ext-sub: #f1f4f8;
+  --ext-bdr: #e6eaf0;
+  --ext-bdr-s: #d5dce6;
+  --ext-strong: #0f172a;
+  --ext-txt: #334155;
+  --ext-muted: #64748b;
+  --ext-acc: #4f46e5;
+  --ext-acc-soft: #eef2ff;
+  --ext-acc-bdr: #c7d2fe;
+  --ext-ok-fg: #059669;
+  --ext-ok-bg: #ecfdf5;
+  --ext-ok-bdr: #a7f3d0;
+
+  border-radius: 14px;
+  border: 1px solid var(--ext-bdr-s);
+  background: var(--ext-bg);
+  color: var(--ext-txt);
+  padding: 11px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+  font-size: 11.5px;
 }
 
-.gu-sync-badge {
-  align-self: flex-start;
-  padding: 1px 7px;
-  border-radius: 5px;
-  background: var(--vp-c-brand-1);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
+:global(.dark) .gu-ext-shell {
+  --ext-bg: #111827;
+  --ext-surf: #1e293b;
+  --ext-sub: #162032;
+  --ext-bdr: #334155;
+  --ext-bdr-s: #475569;
+  --ext-strong: #f1f5f9;
+  --ext-txt: #cbd5e1;
+  --ext-muted: #94a3b8;
+  --ext-acc: #818cf8;
+  --ext-acc-soft: rgba(99, 102, 241, 0.16);
+  --ext-acc-bdr: rgba(129, 140, 248, 0.4);
+  --ext-ok-fg: #34d399;
+  --ext-ok-bg: rgba(16, 185, 129, 0.14);
+  --ext-ok-bdr: rgba(16, 185, 129, 0.34);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
 }
 
-.gu-sync-flow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  font-size: 10.5px;
-  color: var(--vp-c-text-1);
-}
-
-.gu-sync-flow span {
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: var(--vp-c-bg);
-  border: 1px solid var(--vp-c-divider);
-}
-
-.gu-sync-flow span.is-accent {
-  border-color: var(--vp-c-brand-1);
-  color: var(--vp-c-brand-1);
-  font-weight: 700;
-}
-
-.gu-sync-flow i {
-  font-style: normal;
-  color: var(--vp-c-brand-1);
-  font-weight: 700;
-}
-
-.gu-set-mock {
-  margin: 0 12px 12px;
-  padding: 9px 10px;
-  border-radius: 9px;
-  background: var(--vp-c-bg-soft);
-  border: 1px solid var(--vp-c-divider);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.gu-set-row {
+.gu-ext-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
-  font-weight: 600;
+  gap: 6px;
+  padding: 1px 2px 2px;
 }
 
-.gu-set-status {
-  font-size: 10px;
-  color: #059669;
+.gu-ext-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-:global(.dark) .gu-set-status { color: #34d399; }
+.gu-ext-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+}
 
-.gu-set-input {
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--vp-c-bg);
-  border: 1px solid var(--vp-c-divider);
-  font-family: var(--vp-font-family-mono);
+.gu-ext-btext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gu-ext-btext strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ext-strong);
+  line-height: 1.2;
+}
+
+.gu-ext-btext span {
   font-size: 10px;
-  color: var(--vp-c-text-3);
+  color: var(--ext-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.gu-set-actions {
+.gu-ext-pill {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ext-ok-fg);
+  background: var(--ext-ok-bg);
+  border: 1px solid var(--ext-ok-bdr);
+}
+
+.gu-ext-card {
+  background: var(--ext-surf);
+  border: 1px solid var(--ext-bdr);
+  border-radius: 11px;
+  padding: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gu-ext-chead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gu-ext-slabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ext-strong);
+}
+
+.gu-ext-link {
+  font-size: 11px;
+  color: var(--ext-acc);
+  font-weight: 500;
+}
+
+.gu-ext-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.gu-ext-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--ext-bdr);
+  background: var(--ext-sub);
+  color: var(--ext-txt);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.gu-ext-tab.is-active {
+  color: var(--ext-acc);
+  background: var(--ext-acc-soft);
+  border-color: var(--ext-acc-bdr);
+}
+
+.gu-ext-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.gu-ext-summary {
+  background: var(--ext-sub);
+  border: 1px solid var(--ext-bdr);
+  border-radius: 8px;
+  padding: 7px 8px;
+}
+
+.gu-ext-stext {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ext-strong);
+  line-height: 1.4;
+}
+
+.gu-ext-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.gu-ext-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.gu-ext-badge.is-ok {
+  color: var(--ext-ok-fg);
+  background: var(--ext-ok-bg);
+  border: 1px solid var(--ext-ok-bdr);
+}
+
+.gu-ext-badge.is-meta {
+  color: var(--ext-muted);
+  background: var(--ext-surf);
+  border: 1px solid var(--ext-bdr);
+}
+
+.gu-ext-chk {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  font-size: 11px;
+  color: var(--ext-txt);
+  cursor: pointer;
+}
+
+.gu-ext-chk input {
+  accent-color: #4f46e5;
+  margin: 0;
+}
+
+.gu-ext-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gu-ext-btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.gu-ext-btn.is-primary {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.gu-ext-btn.is-secondary {
+  background: var(--ext-sub);
+  color: var(--ext-strong);
+  border: 1px solid var(--ext-bdr-s);
+}
+
+.gu-ext-config {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ext-surf);
+  border: 1px solid var(--ext-bdr);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ext-strong);
+}
+
+.gu-ext-tstate {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ext-ok-fg);
+}
+
+.gu-ext-caret {
+  font-size: 10px;
+  color: var(--ext-muted);
+}
+
+.gu-ext-footer {
+  font-size: 10px;
+  color: var(--ext-muted);
+  text-align: center;
+  padding-top: 1px;
 }
 
 @media (max-width: 720px) {
