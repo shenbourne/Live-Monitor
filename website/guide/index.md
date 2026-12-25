@@ -25,11 +25,35 @@ Live Monitor 专注于轻量、低资源的直播状态监控与历史整理：
 
 ## 核心特性总览
 
-- **概览看板与开播甘特图**：集中汇总正在直播、监控异常与平台健康状态；甘特图支持 1 天、3 天、7 天密度切换，固定主播列并突出每日午夜线与当前时间线。
-- **单主播历史与日历热力图**：支持按近 7 天、近 30 天或全部查看开播场次统计、日历热力图与列表/日历视图；跨午夜的直播合并在同一条 24 小时轨道上展示。
-- **八类通知渠道与卡片样式**：覆盖企业微信群机器人、企业微信应用消息、飞书、钉钉、Telegram、KOOK、通用 Webhook 和 SMTP 邮件。除通用 Webhook 外均默认发送卡片或富媒体消息，也可按渠道切回纯文本，并支持按主播绑定渠道与四维投递日志筛选。
-- **多端配套生态**：提供免构建的 [微信小程序](/ecosystem/miniprogram) 与 [Chrome / Edge Cookie 同步扩展](/ecosystem/extension)，通过单行 `lmcfg://` 配置串无损互通连接信息；同时提供 Bearer 鉴权的 [只读 REST API](/ecosystem/api)。
-- **灵活部署与迁移**：提供多架构 Docker 镜像（`linux/amd64` / `linux/arm64`）、飞牛 fnOS 独立窗口应用包（`.fpk`）以及完整源码构建流程，支持脱敏或含凭据的 JSON 配置导入导出。
+### 概览看板与开播甘特图
+
+集中汇总正在直播、监控异常与平台健康状态；甘特图支持 1 天、3 天、7 天密度切换，固定主播列并突出每日午夜线与当前时间线。
+
+<GuideIntroVisuals scene="feature-gantt" />
+
+### 单主播历史与日历热力图
+
+支持按近 7 天、近 30 天或全部查看开播场次统计、日历热力图与列表/日历视图；跨午夜的直播合并在同一条 24 小时轨道上展示。
+
+<GuideIntroVisuals scene="feature-history" />
+
+### 八类通知渠道与卡片样式
+
+覆盖企业微信群机器人、企业微信应用消息、飞书、钉钉、Telegram、KOOK、通用 Webhook 和 SMTP 邮件。除通用 Webhook 外均默认发送卡片或富媒体消息，也可按渠道切回纯文本，并支持按主播绑定渠道与四维投递日志筛选。
+
+<GuideIntroVisuals scene="feature-channels" />
+
+### 多端配套生态
+
+提供免构建的 [微信小程序](/ecosystem/miniprogram) 与 [Chrome / Edge Cookie 同步扩展](/ecosystem/extension)，通过单行 `lmcfg://` 配置串无损互通连接信息；同时提供 Bearer 鉴权的 [只读 REST API](/ecosystem/api)。
+
+<GuideIntroVisuals scene="feature-ecosystem" />
+
+### 灵活部署与迁移
+
+提供多架构 Docker 镜像（`linux/amd64` / `linux/arm64`）、飞牛 fnOS 独立窗口应用包（`.fpk`）以及完整源码构建流程，支持脱敏或含凭据的 JSON 配置导入导出。
+
+<GuideIntroVisuals scene="feature-deploy" />
 
 ## 下一步
 
