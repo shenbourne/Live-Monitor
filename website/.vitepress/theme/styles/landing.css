@@ -573,6 +573,16 @@
   transition: background-color 0.65s ease, color 0.65s ease;
 }
 
+.lm-field.lm-field-scrolly {
+  padding: 0;
+}
+
+@media (max-width: 980px) {
+  .lm-field.lm-field-scrolly {
+    padding: 56px 0;
+  }
+}
+
 .lm-field-head {
   max-width: 720px;
 }

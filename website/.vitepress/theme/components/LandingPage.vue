@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { CHANGELOG, RELEASE } from '../../data/release'
+import InterfaceShowcase from './InterfaceShowcase.vue'
 import ChannelShowcase from './ChannelShowcase.vue'
 
 type AccentStep = 'indigo' | 'emerald' | 'cobalt' | 'amber'
@@ -180,17 +181,15 @@ onMounted(() => {
   if (sections.length && 'IntersectionObserver' in window) {
     observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)
+        const visible = entries.filter((entry) => entry.isIntersecting)
         if (!visible.length) return
-        const el = visible[0].target as HTMLElement
+        const el = visible[visible.length - 1].target as HTMLElement
         const step = el.dataset.lmStep as AccentStep | undefined
         const sec = el.id as SectionId | undefined
         if (step) accentStep.value = step
         if (sec) activeSection.value = sec
       },
-      { rootMargin: '-30% 0px -45% 0px', threshold: [0.1, 0.35, 0.65] }
+      { rootMargin: '-35% 0px -45% 0px', threshold: 0 }
     )
     sections.forEach((el) => observer?.observe(el))
   }
@@ -361,65 +360,9 @@ onBeforeUnmount(() => {
       <path d="M0,48 C420,-8 1020,80 1440,20 L1440,72 L0,72 Z" fill="var(--lm-primary)" />
     </svg>
 
-    <!-- 2. Full-Color Monitoring Field (emerald) -->
-    <section id="monitor" class="lm-field" data-lm-step="emerald">
-      <div class="lm-wrap">
-        <div class="lm-field-head">
-          <h2 class="lm-title">不误报，不漏场，<br />把开播节奏看清楚</h2>
-          <p class="lm-sub">
-            为日常追播与长期回顾打磨状态机、时间轴和防风控策略，所有数据落在本地 SQLite，敏感凭据使用 Fernet 加密保存。
-          </p>
-        </div>
-
-        <div class="lm-metrics">
-          <article class="lm-metric-card">
-            <div class="lm-metric-fig">4</div>
-            <div class="lm-metric-label">大平台统一解析</div>
-            <p class="lm-metric-desc">
-              覆盖哔哩哔哩、虎牙、斗鱼与抖音，粘贴链接或房号即可预览入库；抖音按平台串行节流并自动维护访客 Cookie。
-            </p>
-          </article>
-
-          <article class="lm-metric-card">
-            <div class="lm-metric-fig">1 / 2</div>
-            <div class="lm-metric-label">开播下播防抖机制</div>
-            <p class="lm-metric-desc">
-              首次同步默认静默；开播确认 1 次立即推送，下播连续确认 2 次再闭合场次，接口抖动时保留上次确认状态。
-            </p>
-          </article>
-
-          <article class="lm-metric-card">
-            <div class="lm-metric-fig">1·3·7d</div>
-            <div class="lm-metric-label">多密度甘特图与热力图</div>
-            <p class="lm-metric-desc">
-              概览甘特图支持 1 天、3 天、7 天密度切换并固定主播列；单主播页提供日历热力图、场次统计与列表回顾。
-            </p>
-          </article>
-        </div>
-
-        <div class="lm-track-strip">
-          <div class="lm-track-copy">
-            <h3>跨午夜场次，单轨 24 小时完整呈现</h3>
-            <p>
-              22:00 开播至次日 01:40 的跨夜直播不再被拆成两段割裂的记录：午夜前落于右端，次日凌晨自然续接在左端同一条轨道上。
-            </p>
-          </div>
-
-          <div class="lm-track-viz" aria-hidden="true">
-            <div class="lm-track-ticks">
-              <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
-            </div>
-            <div class="lm-track-rail">
-              <div class="lm-track-seg lm-track-seg-left">00:00–01:40</div>
-              <div class="lm-track-seg lm-track-seg-right">22:00–24:00</div>
-            </div>
-            <div class="lm-track-legend">
-              <span>单轨跨日映射（左端凌晨 + 右端午夜前）</span>
-              <span>持续 3 小时 40 分</span>
-            </div>
-          </div>
-        </div>
-      </div>
+    <!-- 2. Full-Color Scroll-Pinned Interface Showcase (emerald) -->
+    <section id="monitor" class="lm-field lm-field-scrolly" data-lm-step="emerald">
+      <InterfaceShowcase />
     </section>
 
     <!-- Curved Transition: Full-Color Field -> Page -->
