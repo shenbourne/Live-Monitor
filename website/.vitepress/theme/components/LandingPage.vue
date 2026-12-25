@@ -283,20 +283,24 @@ onBeforeUnmount(() => {
       </a>
     </nav>
 
-    <!-- 1. Hero -->
+    <!-- 1. Full-Viewport Hero Page -->
     <section id="top" class="lm-hero" data-lm-step="indigo">
       <div class="lm-hero-orb lm-hero-orb-a" aria-hidden="true"></div>
       <div class="lm-hero-orb lm-hero-orb-b" aria-hidden="true"></div>
 
-      <div class="lm-wrap">
+      <div class="lm-wrap lm-hero-stage">
         <div class="lm-hero-content">
-          <h1 class="lm-hero-title">
-            多平台直播监控，<br />
-            <em>自建在自己手里</em>
+          <div class="lm-hero-mark">
+            <img :src="withBase('/favicon.svg')" alt="Live Monitor 应用图标" width="92" height="92" />
+          </div>
+
+          <h1 class="lm-hero-name">
+            Live Monitor
+            <span class="lm-hero-cn">直播监控</span>
           </h1>
 
           <p class="lm-hero-lede">
-            集中跟踪哔哩哔哩、虎牙、斗鱼与抖音主播的开播动态、甘特图与历史热力图，并通过八类渠道直推卡片通知。
+            面向自建部署的多平台直播状态看板。集中跟踪哔哩哔哩、虎牙、斗鱼与抖音开播动态、甘特图与历史热力图，并通过八类渠道推送卡片通知。
           </p>
 
           <div class="lm-hero-actions">
@@ -313,42 +317,49 @@ onBeforeUnmount(() => {
           </p>
         </div>
 
-        <!-- Clean Real Screenshot Showcase -->
-        <div class="lm-showcase">
-          <div class="lm-showcase-frame">
-            <div
-              class="lm-showcase-stage"
-              role="button"
-              tabindex="0"
-              aria-label="放大查看 Live Monitor 真实界面截图"
-              @click="lightboxOpen = true"
-              @keydown.enter.prevent="lightboxOpen = true"
-            >
-              <img
-                :src="previewSrc"
-                :alt="`Live Monitor Web 看板与微信小程序${previewDark ? '深色' : '浅色'}界面实拍`"
-                loading="eager"
-              />
-            </div>
+        <a href="#preview" class="lm-scroll-hint">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 2.5v11m0 0-4-4m4 4 4-4" />
+          </svg>
+          <span>向下滚动查看界面、三视图切换与通知样式</span>
+        </a>
+      </div>
 
-            <div class="lm-showcase-controls">
-              <span class="lm-showcase-caption">Web 概览看板与配套微信小程序实景 · 点击图片可放大</span>
-              <div class="lm-tone-pills" role="group" aria-label="切换截图外观">
-                <button
-                  type="button"
-                  :class="{ 'is-active': !previewDark }"
-                  @click="previewOverride = 'light'"
-                >
-                  浅色外观
-                </button>
-                <button
-                  type="button"
-                  :class="{ 'is-active': previewDark }"
-                  @click="previewOverride = 'dark'"
-                >
-                  深色外观
-                </button>
-              </div>
+      <!-- Clean Real Screenshot Showcase below the Hero fold -->
+      <div id="preview" class="lm-wrap lm-showcase">
+        <div class="lm-showcase-frame">
+          <div
+            class="lm-showcase-stage"
+            role="button"
+            tabindex="0"
+            aria-label="放大查看 Live Monitor 真实界面截图"
+            @click="lightboxOpen = true"
+            @keydown.enter.prevent="lightboxOpen = true"
+          >
+            <img
+              :src="previewSrc"
+              :alt="`Live Monitor Web 看板与微信小程序${previewDark ? '深色' : '浅色'}界面实拍`"
+              loading="eager"
+            />
+          </div>
+
+          <div class="lm-showcase-controls">
+            <span class="lm-showcase-caption">Web 概览看板与配套微信小程序实景 · 点击图片可放大</span>
+            <div class="lm-tone-pills" role="group" aria-label="切换截图外观">
+              <button
+                type="button"
+                :class="{ 'is-active': !previewDark }"
+                @click="previewOverride = 'light'"
+              >
+                浅色外观
+              </button>
+              <button
+                type="button"
+                :class="{ 'is-active': previewDark }"
+                @click="previewOverride = 'dark'"
+              >
+                深色外观
+              </button>
             </div>
           </div>
         </div>

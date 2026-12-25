@@ -358,11 +358,22 @@
   color: var(--lm-on-primary);
 }
 
-/* ==================== 1. Hero ==================== */
+/* ==================== 1. Full-Viewport Hero ==================== */
 .lm-hero {
   position: relative;
-  padding: clamp(112px, 14vh, 152px) 0 clamp(68px, 9vh, 108px);
+  padding: 0 0 clamp(68px, 9vh, 108px);
   overflow: hidden;
+}
+
+.lm-hero-stage {
+  position: relative;
+  z-index: 2;
+  min-height: 100svh;
+  padding: clamp(92px, 12vh, 130px) 0 clamp(28px, 4vh, 44px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Subtle sculptural background shapes (no busy gradients) */
@@ -395,31 +406,87 @@
 .lm-hero-content {
   position: relative;
   z-index: 2;
-  max-width: 860px;
-  margin-inline: auto;
+  max-width: 780px;
+  margin: auto;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.lm-hero-title {
+.lm-hero-mark {
+  width: 96px;
+  height: 96px;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 26px;
+  background: var(--lm-card);
+  box-shadow:
+    0 20px 44px -18px color-mix(in srgb, var(--lm-primary) 42%, transparent),
+    0 4px 14px -4px rgba(15, 23, 42, 0.12);
+}
+
+.lm-hero-mark img {
+  width: 82px;
+  height: 82px;
+  border-radius: 20px;
+  display: block;
+}
+
+.lm-hero-name {
   margin: 0;
-  font-size: clamp(40px, 6.2vw, 74px);
+  font-size: clamp(44px, 7vw, 82px);
   font-weight: 800;
-  line-height: 1.09;
-  letter-spacing: -0.038em;
+  line-height: 1.06;
+  letter-spacing: -0.042em;
   color: var(--lm-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
-.lm-hero-title em {
-  font-style: normal;
+.lm-hero-cn {
+  font-size: clamp(19px, 2.2vw, 25px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
   color: var(--lm-primary);
 }
 
 .lm-hero-lede {
-  margin: 26px auto 0;
-  max-width: 620px;
-  font-size: clamp(16.5px, 1.85vw, 19.5px);
-  line-height: 1.65;
+  margin: 24px auto 0;
+  max-width: 600px;
+  font-size: clamp(16.5px, 1.8vw, 19px);
+  line-height: 1.7;
   color: var(--lm-ink-sub);
+}
+
+.lm-scroll-hint {
+  margin-top: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--lm-ink-sub);
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.lm-scroll-hint:hover {
+  color: var(--lm-ink);
+  background: var(--lm-block);
+}
+
+.lm-scroll-hint svg {
+  animation: lm-bob 2.2s ease-in-out infinite;
+}
+
+@keyframes lm-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
 }
 
 .lm-hero-actions {
@@ -492,7 +559,8 @@
 .lm-showcase {
   position: relative;
   z-index: 2;
-  margin-top: clamp(44px, 6.5vh, 72px);
+  margin-top: clamp(20px, 3vh, 36px);
+  scroll-margin-top: 84px;
 }
 
 .lm-showcase-frame {
