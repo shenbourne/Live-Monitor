@@ -11,6 +11,8 @@ Live Monitor 将全部业务数据保存在数据目录中（Docker 默认挂载
 | `live_monitor.db` | SQLite 数据库，包含主播列表、通知渠道、绑定关系、开播历史场次、投递日志与系统设置 |
 | `.secret_key` | 自动生成的 Fernet 加密密钥（仅在未设置环境变量 `APP_SECRET_KEY` 时生成） |
 
+<GuideBackupVisuals scene="data-volume" />
+
 ### Docker 环境备份
 
 建议先停止容器以保证 SQLite 事务一致性，再打包整个 `data/` 目录：
@@ -45,6 +47,8 @@ docker run --rm \
 ## 方式二：系统设置 JSON 配置导入与导出
 
 如果只需要迁移**监控设置、主播列表与通知渠道**（不需要带走历史开播记录与投递日志），可以直接在 Web 界面「系统设置」中使用 JSON 导入导出功能（对应接口 `GET /api/v1/config/export` 与 `POST /api/v1/config/import`）。
+
+<GuideBackupVisuals scene="json-migration" />
 
 ### 导出规则
 

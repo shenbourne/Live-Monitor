@@ -4,6 +4,9 @@ import LandingPage from './components/LandingPage.vue'
 import ComposeGenerator from './components/ComposeGenerator.vue'
 import MiniProgramShowcase from './components/MiniProgramShowcase.vue'
 import FnosShowcase from './components/FnosShowcase.vue'
+import GuideIntroVisuals from './components/GuideIntroVisuals.vue'
+import GuideUsageVisuals from './components/GuideUsageVisuals.vue'
+import GuideBackupVisuals from './components/GuideBackupVisuals.vue'
 import './style.css'
 import './styles/landing.css'
 
@@ -14,5 +17,8 @@ export default {
     app.component('ComposeGenerator', ComposeGenerator)
     app.component('MiniProgramShowcase', MiniProgramShowcase)
     app.component('FnosShowcase', FnosShowcase)
+    app.component('GuideIntroVisuals', GuideIntroVisuals)
+    app.component('GuideUsageVisuals', GuideUsageVisuals)
+    app.component('GuideBackupVisuals', GuideBackupVisuals)
   },
 } satisfies Theme
