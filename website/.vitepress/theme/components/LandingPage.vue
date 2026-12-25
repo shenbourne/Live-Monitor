@@ -4,10 +4,10 @@ import { useData, withBase } from 'vitepress'
 import { CHANGELOG, RELEASE } from '../../data/release'
 import InterfaceShowcase from './InterfaceShowcase.vue'
 import ChannelShowcase from './ChannelShowcase.vue'
+import DeployShowcase from './DeployShowcase.vue'
 
 type AccentStep = 'indigo' | 'emerald' | 'cobalt' | 'amber'
 type SectionId = 'top' | 'monitor' | 'notify' | 'deploy' | 'changelog'
-type DeployId = 'docker' | 'fnos' | 'clients' | 'source'
 
 const { isDark } = useData()
 
@@ -17,8 +17,6 @@ const railShown = ref(false)
 const mobileMenuOpen = ref(false)
 const previewOverride = ref<'auto' | 'light' | 'dark'>('auto')
 const lightboxOpen = ref(false)
-const activeDeploy = ref<DeployId>('docker')
-const copiedKey = ref('')
 const showAllLog = ref(false)
 
 const previewDark = computed(() =>
@@ -65,99 +63,9 @@ const marqueeBottom = [
   'SMTP 邮件',
 ]
 
-const deployOptions: {
-  id: DeployId
-  label: string
-  badge: string
-  desc: string
-  points: string[]
-  fileLabel: string
-  code: string
-  docLink: string
-  docText: string
-}[] = [
-  {
-    id: 'docker',
-    label: 'Docker Compose',
-    badge: 'amd64 / arm64',
-    desc: '拉取官方多架构镜像即可启动，运行在非 root 用户（UID/GID 10001），SQLite 与加密密钥保存在 ./data 目录。',
-    points: ['默认端口 8080', '非 root 10001 运行', '文档页附带交互式配置生成器'],
-    fileLabel: 'shell',
-    code: `cp .env.example .env
-sudo install -d -m 0700 -o 10001 -g 10001 data
-docker compose pull
-docker compose up -d`,
-    docLink: '/deploy/docker.html',
-    docText: '打开 Docker 部署与配置生成器',
-  },
-  {
-    id: 'fnos',
-    label: '飞牛 fnOS',
-    badge: '.fpk 签名包',
-    desc: `支持通过 FnDepot 应用源或应用中心手动安装签名 .fpk。包名固定 ${RELEASE.fnos.appName}，复用内置 ${RELEASE.fnos.networkMode} 网络，桌面以 iframe 独立窗口打开。`,
-    points: [
-      `宿主机 ${RELEASE.fnos.hostPort} → 容器 ${RELEASE.fnos.containerPort}`,
-      `保留卷 ${RELEASE.fnos.volumeName}`,
-      `锁定 v${RELEASE.version} 多架构摘要`,
-    ],
-    fileLabel: 'fnos-offline-image',
-    code: `# 离线安装前先导入对应多架构摘要镜像：
-docker pull ${RELEASE.dockerPinnedImage}
-
-# 安装完成后直接打开桌面「直播监控」图标，或访问：
-http://<你的fnOS地址>:${RELEASE.fnos.hostPort}`,
-    docLink: '/deploy/fnos.html',
-    docText: '查看飞牛 fnOS 安装与离线说明',
-  },
-  {
-    id: 'clients',
-    label: '微信小程序与浏览器扩展',
-    badge: '免构建 · lmcfg://',
-    desc: '小程序与 Chrome / Edge MV3 扩展均无需构建依赖即可直接加载，通过单行 lmcfg:// 紧凑串在多端无损同步连接信息与 Cloudflare Access 令牌。',
-    points: ['小程序支持体验版通道', '扩展一键同步四平台 Cookie', '支持 lmcfg:// 与 JSON 粘贴'],
-    fileLabel: 'lmcfg:// 多端同步',
-    code: `# 1. 微信开发者工具直接导入 miniprogram/ 目录
-# 2. Chrome / Edge 开发者模式加载已解压扩展 browser-extension/
-# 3. 任意一端导出单行配置串，粘贴到另一端即可完成连接：
-lmcfg://<base64url(utf8-json)>`,
-    docLink: '/ecosystem/miniprogram.html',
-    docText: '查看微信小程序与扩展文档',
-  },
-  {
-    id: 'source',
-    label: '从源码运行与打包',
-    badge: 'Python 3.12 · Vue 3',
-    desc: '后端基于 FastAPI 与 aiosqlite，前端基于 Vue 3 与 Vite；仓库自带跨平台 fnOS 签名打包脚本与 GitHub Actions 流水线。',
-    points: ['后端 344 项单元测试', '前端 46 项验证用例', 'scripts/build-fpk.sh 签名打包'],
-    fileLabel: 'shell',
-    code: `python -m pip install -e './backend[test]'
-python -m pytest backend/tests -q
-npm --prefix frontend ci && npm --prefix frontend run build
-DATA_DIR=./data python -m app.main`,
-    docLink: '/deploy/source.html',
-    docText: '查看源码构建与 fnpack 打包指南',
-  },
-]
-
-const currentDeploy = computed(
-  () => deployOptions.find((item) => item.id === activeDeploy.value) ?? deployOptions[0]
-)
-
 function toggleTheme() {
   isDark.value = !isDark.value
   previewOverride.value = 'auto'
-}
-
-async function copyCode(text: string, key: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    copiedKey.value = key
-    window.setTimeout(() => {
-      if (copiedKey.value === key) copiedKey.value = ''
-    }, 1800)
-  } catch {
-    copiedKey.value = ''
-  }
 }
 
 let observer: IntersectionObserver | null = null
@@ -405,65 +313,9 @@ onBeforeUnmount(() => {
       <ChannelShowcase />
     </section>
 
-    <!-- 5. Multi-Platform Deployment Accordion Split (amber) -->
-    <section id="deploy" class="lm-section" data-lm-step="amber">
-      <div class="lm-wrap">
-        <div class="lm-section-head">
-          <h2 class="lm-title">数分钟部署上线，<br />多端配置一行同步</h2>
-          <p class="lm-sub">
-            无论运行在 Linux 服务器、飞牛 fnOS 还是本地开发环境，都可搭配免构建微信小程序与浏览器 Cookie 扩展使用。
-          </p>
-        </div>
-
-        <div class="lm-deploy-split">
-          <div class="lm-views" role="tablist" aria-label="部署方式选择">
-            <div
-              v-for="opt in deployOptions"
-              :key="opt.id"
-              class="lm-view-item"
-              :class="{ 'is-on': activeDeploy === opt.id }"
-            >
-              <button
-                type="button"
-                role="tab"
-                class="lm-view-trigger"
-                :aria-selected="activeDeploy === opt.id"
-                @click="activeDeploy = opt.id"
-              >
-                <span>{{ opt.label }}</span>
-                <span class="lm-view-badge">{{ opt.badge }}</span>
-              </button>
-
-              <div v-if="activeDeploy === opt.id" class="lm-view-body">
-                <p>{{ opt.desc }}</p>
-                <a :href="withBase(opt.docLink)" class="lm-view-link">
-                  {{ opt.docText }} →
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <div class="lm-deploy-stage">
-            <div class="lm-deploy-points">
-              <span v-for="pt in currentDeploy.points" :key="pt">{{ pt }}</span>
-            </div>
-
-            <div class="lm-code-box">
-              <div class="lm-code-head">
-                <span>{{ currentDeploy.fileLabel }}</span>
-                <button
-                  type="button"
-                  class="lm-copy-btn"
-                  @click="copyCode(currentDeploy.code, currentDeploy.id)"
-                >
-                  {{ copiedKey === currentDeploy.id ? '已复制' : '复制' }}
-                </button>
-              </div>
-              <pre><code>{{ currentDeploy.code }}</code></pre>
-            </div>
-          </div>
-        </div>
-      </div>
+    <!-- 5. Multi-Platform Deployment Scroll-Pinned Showcase (amber) -->
+    <section id="deploy" class="lm-section lm-section-scrolly" data-lm-step="amber">
+      <DeployShowcase />
     </section>
 
     <!-- 6. Editorial Changelog (indigo) -->
@@ -534,7 +386,7 @@ onBeforeUnmount(() => {
             <a :href="withBase('/notifications/')">通知</a>
             <a :href="withBase('/faq.html')">FAQ</a>
             <a :href="RELEASE.links.github" target="_blank" rel="noreferrer">GitHub ↗</a>
-            <a :href="RELEASE.links.fnDepot" target="_blank" rel="noreferrer">FnDepot ↗</a>
+            <a :href="RELEASE.links.dockerHub" target="_blank" rel="noreferrer">Docker Hub ↗</a>
             <a :href="RELEASE.links.home" target="_blank" rel="noreferrer">← app.shenb.net</a>
           </div>
         </div>
