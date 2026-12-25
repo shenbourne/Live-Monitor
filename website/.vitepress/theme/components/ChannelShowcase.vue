@@ -14,126 +14,130 @@ type ChannelId =
 interface ChannelMeta {
   id: ChannelId
   name: string
-  short: string
   color: string
   cardType: string
   textType: string
   summary: string
   features: string[]
-  plainText: string
   webhookTemplate?: string
   webhookDefault?: string
 }
+
+const SAMPLE = {
+  heading: '主播开播',
+  streamer: '星夜观测台',
+  platform: '哔哩哔哩',
+  title: '深空摄影后期交流 · 今晚整理猎户座星云素材',
+  category: '知识 · 科技',
+  time: '2026-12-24 20:15:00',
+  shortTime: '20:15',
+  roomUrl: 'https://live.bilibili.com/21452505',
+}
+
+const eventRows: [string, string][] = [
+  ['主播', SAMPLE.streamer],
+  ['平台', SAMPLE.platform],
+  ['标题', SAMPLE.title],
+  ['分区', SAMPLE.category],
+  ['时间', SAMPLE.time],
+]
+
+const messageLines = [
+  SAMPLE.heading,
+  SAMPLE.streamer,
+  SAMPLE.platform,
+  SAMPLE.title,
+  SAMPLE.category,
+  SAMPLE.roomUrl,
+]
 
 const CHANNELS: ChannelMeta[] = [
   {
     id: 'wecom',
     name: '企业微信群机器人',
-    short: '企微',
     color: '#07c160',
-    cardType: 'msgtype: "news" 图文卡片',
+    cardType: 'msgtype: "news"',
     textType: 'msgtype: "markdown"',
-    summary: '主播事件默认发送 news 图文卡片（含受信任封面与跳转链接），无链接事件自动切 markdown。',
-    features: ['封面 URL 白名单校验', '单事件跨渠道共享缓存', '支持切回纯文本'],
-    plainText: `**主播开播**
-星夜观测台
-哔哩哔哩
-深空摄影后期交流 · 今晚整理猎户座星云素材
-知识 · 科技
-https://live.bilibili.com/21452505`,
+    summary:
+      '主播事件发送企业微信单图文 news 卡片（整卡点击跳转直播间，无按钮），无链接事件或切纯文本时改为 markdown。',
+    features: ['整卡跳转 news 图文', '封面 URL 白名单校验', '无链接事件自动切 markdown'],
   },
   {
     id: 'wecom_app',
     name: '企业微信应用消息',
-    short: '应用',
     color: '#2563eb',
-    cardType: 'news 图文 / textcard',
+    cardType: 'msgtype: "news" / "textcard"',
     textType: 'msgtype: "text"',
-    summary: '通过自建应用直推成员或微信插件，支持直连与固定出口可信 IP 代理，access_token 多维隔离缓存。',
-    features: ['有封面发 news / 无封面发 textcard', '可信 IP 代理前缀保留', 'Token 过期自动刷新重试'],
-    plainText: `主播开播
-星夜观测台
-哔哩哔哩
-深空摄影后期交流 · 今晚整理猎户座星云素材
-知识 · 科技
-https://live.bilibili.com/21452505`,
+    summary:
+      '有受信任封面时发送 news 图文卡片，无封面时自动切为企业微信原生 textcard；支持固定出口可信 IP 代理与 Token 隔离缓存。',
+    features: ['有图 news / 无图 textcard', '可信 IP 代理前缀保留', 'Token 过期自动刷新重试'],
   },
   {
     id: 'feishu',
     name: '飞书群机器人',
-    short: '飞书',
     color: '#00b96b',
-    cardType: 'interactive 主题卡片',
+    cardType: 'msg_type: "interactive"',
     textType: 'msg_type: "post"',
-    summary: '按事件类型切换卡片顶栏主题色（开播绿、下播灰、标题蓝、异常红），支持 HMAC-SHA256 加签密钥。',
-    features: ['宽屏主题卡片 + 跳转按钮', '支持加签密钥校验', '支持切回 post 富文本'],
-    plainText: `【主播开播】
-星夜观测台
-哔哩哔哩
-深空摄影后期交流 · 今晚整理猎户座星云素材
-进入直播间 → https://live.bilibili.com/21452505`,
+    summary:
+      '发送飞书宽屏 interactive 主题卡片（按事件切换绿/灰/蓝/红顶栏，不含封面图）配主按钮；纯文本模式发送 post 富文本。',
+    features: ['按事件变色顶栏', 'div + markdown + action 结构', '支持 HMAC-SHA256 加签'],
   },
   {
     id: 'dingtalk',
     name: '钉钉群机器人',
-    short: '钉钉',
     color: '#007fff',
-    cardType: 'actionCard 封面卡片',
+    cardType: 'msgtype: "actionCard"',
     textType: 'msgtype: "markdown"',
-    summary: '默认发送带封面图与「进入直播间」按钮的 actionCard，支持加签密钥；无链接事件自动切 markdown。',
-    features: ['actionCard 封面与单按钮', 'HMAC-SHA256 时间戳签名', '支持切回 markdown'],
-    plainText: `### 主播开播
-
-星夜观测台
-
-哔哩哔哩
-
-深空摄影后期交流 · 今晚整理猎户座星云素材
-
-https://live.bilibili.com/21452505`,
+    summary:
+      '发送钉钉原生 actionCard（顶部封面图 + 三级标题 + 无序列表 + 底部单按钮通栏），无链接事件或纯文本模式切 markdown。',
+    features: ['封面 + 无序列表 + 底部通栏', 'HMAC-SHA256 时间戳签名', '无链接自动切 markdown'],
   },
   {
     id: 'telegram',
     name: 'Telegram Bot',
-    short: 'TG',
     color: '#229ed9',
-    cardType: 'HTML + sendPhoto + 按钮',
+    cardType: 'sendPhoto + HTML + inline_keyboard',
     textType: 'sendMessage 纯文本',
-    summary: 'HTML 富文本配 inline_keyboard 跳转按钮；开启封面时后端安全拉图并上传 sendPhoto，失败自动降级文本卡片。',
-    features: ['后端拉图上传 sendPhoto', '自定义 API Base URL 反代', '拉图失败自动降级 sendMessage'],
-    plainText: `主播开播
-星夜观测台
-哔哩哔哩
-深空摄影后期交流 · 今晚整理猎户座星云素材
-知识 · 科技
-https://live.bilibili.com/21452505`,
+    summary:
+      '开启封面时由后端下载并经 sendPhoto 上传图片配 HTML Caption 与底部外链按钮，拉图失败自动降级 sendMessage HTML。',
+    features: ['后端安全拉图 sendPhoto', '独立 inline_keyboard 外链按钮', '支持自定义反代 API Base URL'],
   },
   {
     id: 'kook',
     name: 'KOOK 机器人',
-    short: 'KOOK',
-    color: '#67c23a',
+    color: '#5865f2',
     cardType: 'type: 10 CardMessage',
     textType: 'type: 9 KMarkdown',
-    summary: 'Bot 前缀自动规范化，校验 1–20 位纯数字频道 ID；发送 CardMessage，按上传封面 → 直链封面 → 无图卡片 → KMarkdown 四级降级。',
-    features: ['CardMessage 四级降级', '错误响应自动脱敏', 'Bot 前缀自动规范化'],
-    plainText: `主播开播
-星夜观测台
-哔哩哔哩
-深空摄影后期交流 · 今晚整理猎户座星云素材
-知识 · 科技
-https://live.bilibili.com/21452505`,
+    summary:
+      '发送左侧主题色条的 KOOK CardMessage（header → kmarkdown → 封面图 → 按钮），封面上传失败时逐级降级至无图卡片或 type=9。',
+    features: ['左侧色条 + 图在文字下方', '上传/外链/无图/文本四级降级', '错误脱敏与 1-20 位数字频道校验'],
   },
   {
     id: 'webhook',
     name: '通用 Webhook',
-    short: 'HTTP',
     color: '#4f46e5',
-    cardType: '自定义 JSON 模板',
-    textType: '默认完整事件 JSON',
-    summary: '支持自定义 HTTP 方法、请求头 JSON 与模板变量；引号内自动 JSON 转义，引号外保留原始类型，留空发送完整事件。',
-    features: ['支持 GET/POST/PUT/PATCH/DELETE', '引号内自动转义 / 引号外保留类型', '自定义请求头 JSON'],
-    plainText: '',
+    cardType: '默认完整事件 JSON',
+    textType: '自定义 json_template',
+    summary:
+      '留空模板直接 POST 完整 NotificationEvent JSON；填写模板时引号内自动 JSON 转义、引号外保留原始类型。',
+    features: ['支持 GET/POST/PUT/PATCH/DELETE', '自定义请求头 JSON', '引号内转义 / 引号外保类型'],
+    webhookDefault: `{
+  "event_type": "stream_online",
+  "platform": "bilibili",
+  "occurred_at": "2026-12-24T20:15:00+08:00",
+  "streamer_id": 1,
+  "streamer_name": "星夜观测台",
+  "alias": null,
+  "room_id": "21452505",
+  "room_url": "https://live.bilibili.com/21452505",
+  "title": "深空摄影后期交流 · 今晚整理猎户座星云素材",
+  "category": "知识 · 科技",
+  "cover_url": "https://i0.hdslb.com/bfs/live/cover-sample.jpg",
+  "duration_seconds": null,
+  "alert_scope": null,
+  "error_code": null,
+  "error_message": null
+}`,
     webhookTemplate: `{
   "event": "{{event_type}}",
   "streamer": "{{streamer_name}}",
@@ -141,51 +145,31 @@ https://live.bilibili.com/21452505`,
   "url": "{{room_url}}",
   "duration": {{duration_seconds}}
 }`,
-    webhookDefault: `{
-  "event_type": "stream_online",
-  "platform": "bilibili",
-  "occurred_at": "2026-12-24T20:15:00+08:00",
-  "streamer_id": 1,
-  "streamer_name": "星夜观测台",
-  "room_id": "21452505",
-  "room_url": "https://live.bilibili.com/21452505",
-  "title": "深空摄影后期交流 · 今晚整理猎户座星云素材",
-  "category": "知识 · 科技",
-  "duration_seconds": null
-}`,
   },
   {
     id: 'smtp',
     name: 'SMTP 邮件',
-    short: 'SMTP',
     color: '#e11d48',
     cardType: 'HTML 卡片 + CID 内嵌封面',
-    textType: '纯文本邮件',
-    summary: '支持 STARTTLS / SSL / 无加密，默认发送带 CID 内嵌封面的 HTML 卡片邮件，并附带纯文本 multipart 兜底。',
-    features: ['CID 内嵌封面免外链拦截', '附带纯文本兜底版本', '多收件人逗号分隔'],
-    plainText: `Subject: 主播开播
-
-主播开播
-星夜观测台
-哔哩哔哩
-深空摄影后期交流 · 今晚整理猎户座星云素材
-知识 · 科技
-https://live.bilibili.com/21452505`,
+    textType: 'text/plain 纯文本',
+    summary:
+      '按 smtp.py 模板渲染绿顶栏 HTML 邮件卡片，封面以 cid:stream-cover 内嵌防外链拦截，并同时附带 text/plain 兜底版本。',
+    features: ['cid:stream-cover 内嵌封面', '同步附带 text/plain 兜底', '支持 STARTTLS / SSL / 无加密'],
   },
 ]
 
 const selectedId = ref<ChannelId>('wecom')
 const mode = ref<'card' | 'text'>('card')
+const wecomAppVariant = ref<'news' | 'textcard'>('news')
 
 const current = computed(() => CHANNELS.find((c) => c.id === selectedId.value) ?? CHANNELS[0])
 
-const eventRows = [
-  ['主播', '星夜观测台'],
-  ['平台', '哔哩哔哩'],
-  ['标题', '深空摄影后期交流 · 今晚整理猎户座星云素材'],
-  ['分区', '知识 · 科技'],
-  ['时间', '2026-12-24 20:15:00'],
-]
+const activePayloadLabel = computed(() => {
+  if (current.value.id === 'wecom_app' && mode.value === 'card') {
+    return wecomAppVariant.value === 'news' ? 'msgtype: "news"（有封面）' : 'msgtype: "textcard"（无封面降级）'
+  }
+  return mode.value === 'card' ? current.value.cardType : current.value.textType
+})
 </script>
 
 <template>
@@ -201,7 +185,46 @@ const eventRows = [
         :class="{ 'is-active': selectedId === ch.id }"
         @click="selectedId = ch.id"
       >
-        <span class="lm-ch-badge" :style="{ background: ch.color }">{{ ch.short }}</span>
+        <span class="lnc-ch-icon" :style="{ '--ch-color': ch.color }" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <template v-if="ch.id === 'wecom'">
+              <path d="M6.3 3.2c-2.3 0-4.1 1.6-4.1 3.6 0 1 .4 1.8 1.2 2.4l-.4 1.6 1.8-.8c.5.1.9.2 1.5.2 2.3 0 4.1-1.6 4.1-3.6S8.6 3.2 6.3 3.2Z" />
+              <path d="M9.8 6.4c2.2 0 4 1.5 4 3.4 0 .9-.4 1.7-1.1 2.3l.4 1.5-1.7-.8c-.5.2-1 .2-1.6.2-2.2 0-4-1.5-4-3.3" />
+            </template>
+            <template v-else-if="ch.id === 'wecom_app'">
+              <rect x="2.3" y="2.8" width="11.4" height="10.4" rx="2.1" />
+              <path d="M4.9 6h6.2M4.9 8.6h3.8" />
+              <circle cx="11.1" cy="10.2" r="1.15" fill="currentColor" stroke="none" />
+            </template>
+            <template v-else-if="ch.id === 'feishu'">
+              <path d="M13.2 2.9c-3-.5-6 .6-7.8 2.9-1.3 1.6-1.7 3.6-1.3 5.7 2-.2 3.9-1.1 5.3-2.9 1.3-1.6 2.5-3.7 3.8-5.7Z" />
+              <path d="M3.7 12.2 9.8 6.1M6.5 9.2h3.4M8 7.7V5.1" />
+            </template>
+            <template v-else-if="ch.id === 'dingtalk'">
+              <path d="M9.4 1.9 3.8 8.6h3.8l-.9 5.5 5.9-7.5H8.4l1-4.7Z" />
+            </template>
+            <template v-else-if="ch.id === 'telegram'">
+              <path d="M13.8 2.5 2.2 7l4.1 1.4 1.4 4.2 2.1-2.8 2.8 2 1.2-9.3Z" />
+              <path d="m6.3 8.4 7.5-5.9" />
+            </template>
+            <template v-else-if="ch.id === 'kook'">
+              <path d="M3.2 9.3V8a4.8 4.8 0 0 1 9.6 0v1.3" />
+              <rect x="2.1" y="8.8" width="2.9" height="4.2" rx="1.2" />
+              <rect x="11" y="8.8" width="2.9" height="4.2" rx="1.2" />
+              <path d="M11.2 12.4c-.8.8-1.9 1.1-3.2 1.1" />
+            </template>
+            <template v-else-if="ch.id === 'webhook'">
+              <circle cx="4" cy="4" r="1.7" />
+              <circle cx="12" cy="4" r="1.7" />
+              <circle cx="8" cy="12" r="1.7" />
+              <path d="M5.7 4h4.6M4.4 5.7c0 2.4.9 4.5 3.6 5.1M11.6 5.7c0 2.4-.9 4.5-3.6 5.1" />
+            </template>
+            <template v-else>
+              <rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6" />
+              <path d="m2.9 4.6 5.1 4 5.1-4" />
+            </template>
+          </svg>
+        </span>
         <span>{{ ch.name }}</span>
       </button>
     </div>
@@ -210,9 +233,7 @@ const eventRows = [
       <div class="lm-notify-toolbar">
         <div class="lnc-title">
           <strong>{{ current.name }}</strong>
-          <span class="lnc-payload-tag">
-            {{ mode === 'card' ? current.cardType : current.textType }}
-          </span>
+          <span class="lnc-payload-tag">{{ activePayloadLabel }}</span>
         </div>
 
         <div class="lm-seg" role="group" aria-label="切换消息样式">
@@ -221,71 +242,485 @@ const eventRows = [
             :class="{ 'is-active': mode === 'card' }"
             @click="mode = 'card'"
           >
-            {{ current.id === 'webhook' ? 'JSON 模板' : '卡片 / 富媒体' }}
+            {{ current.id === 'webhook' ? '默认完整事件' : '卡片 / 富媒体' }}
           </button>
           <button
             type="button"
             :class="{ 'is-active': mode === 'text' }"
             @click="mode = 'text'"
           >
-            {{ current.id === 'webhook' ? '完整事件对象' : '纯文本模式' }}
+            {{ current.id === 'webhook' ? '自定义模板' : '纯文本模式' }}
           </button>
         </div>
       </div>
 
       <div class="lm-notify-body">
-        <!-- Webhook JSON preview -->
-        <div v-if="current.id === 'webhook'" class="lm-code-box">
+        <!-- 1. WeCom Group Bot (wecom.py) -->
+        <div v-if="current.id === 'wecom'" class="nc-canvas nc-canvas-wecom">
+          <div class="nc-chat-row">
+            <div class="nc-avatar nc-avatar-wecom">企</div>
+            <div class="nc-chat-col">
+              <div class="nc-sender">直播监控机器人 · <span>{{ SAMPLE.shortTime }}</span></div>
+
+              <!-- msgtype: "news" -->
+              <div v-if="mode === 'card'" class="nc-wecom-news">
+                <div class="nc-cover-wrap">
+                  <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="直播间封面示例">
+                    <defs>
+                      <linearGradient id="sky-w" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0a1026" />
+                        <stop offset="52%" stop-color="#1b2149" />
+                        <stop offset="100%" stop-color="#121833" />
+                      </linearGradient>
+                      <radialGradient id="neb-w1" cx="62%" cy="38%" r="42%">
+                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.58" />
+                        <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.24" />
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                      </radialGradient>
+                      <radialGradient id="neb-w2" cx="30%" cy="46%" r="36%">
+                        <stop offset="0%" stop-color="#f472b6" stop-opacity="0.34" />
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                      </radialGradient>
+                    </defs>
+                    <rect width="640" height="360" fill="url(#sky-w)" />
+                    <rect width="640" height="360" fill="url(#neb-w1)" />
+                    <rect width="640" height="360" fill="url(#neb-w2)" />
+                    <g fill="#f8fafc">
+                      <circle cx="92" cy="64" r="1.6" opacity=".85" /><circle cx="148" cy="112" r="1.2" opacity=".6" />
+                      <circle cx="212" cy="54" r="2" opacity=".9" /><circle cx="284" cy="96" r="1.4" opacity=".7" />
+                      <circle cx="340" cy="48" r="1.8" opacity=".85" /><circle cx="412" cy="128" r="2.2" opacity=".95" />
+                      <circle cx="468" cy="76" r="1.5" opacity=".75" /><circle cx="536" cy="108" r="1.9" opacity=".9" />
+                      <circle cx="578" cy="58" r="1.2" opacity=".65" /><circle cx="164" cy="176" r="1.3" opacity=".55" />
+                      <circle cx="388" cy="168" r="1.4" opacity=".8" /><circle cx="496" cy="162" r="1.1" opacity=".6" />
+                    </g>
+                    <path d="M0 290 Q115 245 230 278 T470 258 T640 282 L640 360 L0 360 Z" fill="#090d1c" />
+                    <path d="M0 318 Q180 282 340 308 T640 296 L640 360 L0 360 Z" fill="#050812" />
+                    <g stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9">
+                      <path d="M478 292 L498 242 L518 292" />
+                      <path d="M498 242 L498 288" />
+                      <path d="M454 240 L542 204" stroke="#cbd5e1" stroke-width="11" />
+                      <circle cx="542" cy="204" r="6" fill="#38bdf8" stroke="none" opacity=".85" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="nc-wecom-news-body">
+                  <div class="nc-wecom-news-title">{{ SAMPLE.heading }}｜{{ SAMPLE.streamer }}</div>
+                  <div class="nc-wecom-news-desc">
+                    <div v-for="[k, v] in eventRows" :key="k">**{{ k }}**：{{ v }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- msgtype: "markdown" -->
+              <div v-else class="nc-wecom-bubble">
+                <div class="nc-wecom-md-head">{{ SAMPLE.heading }}</div>
+                <div class="nc-wecom-md-line">{{ SAMPLE.streamer }}</div>
+                <div class="nc-wecom-md-line">{{ SAMPLE.platform }}</div>
+                <div class="nc-wecom-md-line">{{ SAMPLE.title }}</div>
+                <div class="nc-wecom-md-line">{{ SAMPLE.category }}</div>
+                <div class="nc-wecom-md-link">{{ SAMPLE.roomUrl }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. WeCom Self-Built App (wecom_app.py) -->
+        <div v-else-if="current.id === 'wecom_app'" class="nc-canvas nc-canvas-wecom">
+          <div v-if="mode === 'card'" class="nc-sub-switch" role="group" aria-label="切换企业微信应用卡片分支">
+            <button
+              type="button"
+              :class="{ 'is-active': wecomAppVariant === 'news' }"
+              @click="wecomAppVariant = 'news'"
+            >
+              有封面 → news 图文
+            </button>
+            <button
+              type="button"
+              :class="{ 'is-active': wecomAppVariant === 'textcard' }"
+              @click="wecomAppVariant = 'textcard'"
+            >
+              无封面 → textcard 降级
+            </button>
+          </div>
+
+          <div class="nc-chat-row">
+            <div class="nc-avatar nc-avatar-wecom-app">播</div>
+            <div class="nc-chat-col">
+              <div class="nc-sender">直播监控 · 自建应用 · <span>{{ SAMPLE.shortTime }}</span></div>
+
+              <!-- msgtype: "news" -->
+              <div v-if="mode === 'card' && wecomAppVariant === 'news'" class="nc-wecom-news">
+                <div class="nc-cover-wrap">
+                  <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="直播间封面示例">
+                    <defs>
+                      <linearGradient id="sky-wa" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0a1026" />
+                        <stop offset="52%" stop-color="#1b2149" />
+                        <stop offset="100%" stop-color="#121833" />
+                      </linearGradient>
+                      <radialGradient id="neb-wa" cx="62%" cy="38%" r="42%">
+                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.58" />
+                        <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.24" />
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                      </radialGradient>
+                    </defs>
+                    <rect width="640" height="360" fill="url(#sky-wa)" />
+                    <rect width="640" height="360" fill="url(#neb-wa)" />
+                    <g fill="#f8fafc">
+                      <circle cx="92" cy="64" r="1.6" opacity=".85" /><circle cx="212" cy="54" r="2" opacity=".9" />
+                      <circle cx="340" cy="48" r="1.8" opacity=".85" /><circle cx="412" cy="128" r="2.2" opacity=".95" />
+                      <circle cx="536" cy="108" r="1.9" opacity=".9" /><circle cx="388" cy="168" r="1.4" opacity=".8" />
+                    </g>
+                    <path d="M0 290 Q115 245 230 278 T470 258 T640 282 L640 360 L0 360 Z" fill="#090d1c" />
+                    <g stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9">
+                      <path d="M478 292 L498 242 L518 292" /><path d="M454 240 L542 204" stroke="#cbd5e1" stroke-width="11" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="nc-wecom-news-body">
+                  <div class="nc-wecom-news-title">{{ SAMPLE.heading }}｜{{ SAMPLE.streamer }}</div>
+                  <div class="nc-wecom-news-desc">
+                    <div v-for="[k, v] in eventRows" :key="k">{{ k }}：{{ v }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- msgtype: "textcard" -->
+              <div v-else-if="mode === 'card'" class="nc-wecom-textcard">
+                <div class="nc-wecom-tc-body">
+                  <div class="nc-wecom-tc-title">{{ SAMPLE.heading }}</div>
+                  <div class="nc-wecom-tc-gray">{{ SAMPLE.platform }} / {{ SAMPLE.time }}</div>
+                  <div class="nc-wecom-tc-normal">{{ SAMPLE.streamer }} · {{ SAMPLE.title }} · {{ SAMPLE.category }}</div>
+                </div>
+                <div class="nc-wecom-tc-foot">
+                  <span>进入直播间</span>
+                  <span class="nc-chevron">›</span>
+                </div>
+              </div>
+
+              <!-- msgtype: "text" -->
+              <div v-else class="nc-wecom-bubble">
+                <div v-for="(line, i) in messageLines" :key="i" :class="i === messageLines.length - 1 ? 'nc-wecom-md-link' : 'nc-wecom-md-line'">
+                  {{ line }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Feishu Group Bot (feishu.py) -->
+        <div v-else-if="current.id === 'feishu'" class="nc-canvas nc-canvas-feishu">
+          <div class="nc-chat-row">
+            <div class="nc-avatar nc-avatar-feishu">飞</div>
+            <div class="nc-chat-col">
+              <div class="nc-sender">
+                Live Monitor
+                <span class="nc-feishu-bot-tag">机器人</span>
+                <span>{{ SAMPLE.shortTime }}</span>
+              </div>
+
+              <!-- msg_type: "interactive" (header.template: "green", NO cover image) -->
+              <div v-if="mode === 'card'" class="nc-feishu-card">
+                <div class="nc-feishu-header">{{ SAMPLE.heading }}</div>
+                <div class="nc-feishu-body">
+                  <div class="nc-feishu-plain">
+                    <div v-for="[k, v] in eventRows.slice(0, 3)" :key="k">**{{ k }}**：{{ v }}</div>
+                  </div>
+                  <div class="nc-feishu-md">
+                    <div v-for="[k, v] in eventRows.slice(3)" :key="k">
+                      <strong>{{ k }}</strong>：{{ v }}
+                    </div>
+                  </div>
+                  <div class="nc-feishu-actions">
+                    <span class="nc-feishu-btn">进入直播间</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- msg_type: "post" -->
+              <div v-else class="nc-feishu-post">
+                <div class="nc-feishu-post-title">{{ SAMPLE.heading }}</div>
+                <div>{{ SAMPLE.streamer }}</div>
+                <div>{{ SAMPLE.platform }}</div>
+                <div>{{ SAMPLE.title }}</div>
+                <div>{{ SAMPLE.category }}</div>
+                <div class="nc-feishu-post-link">进入直播间</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. DingTalk Group Bot (dingtalk.py) -->
+        <div v-else-if="current.id === 'dingtalk'" class="nc-canvas nc-canvas-dingtalk">
+          <div class="nc-chat-row">
+            <div class="nc-avatar nc-avatar-dingtalk">钉</div>
+            <div class="nc-chat-col">
+              <div class="nc-sender">
+                Live Monitor
+                <span class="nc-ding-bot-tag">机器人</span>
+                <span>{{ SAMPLE.shortTime }}</span>
+              </div>
+
+              <!-- msgtype: "actionCard" -->
+              <div v-if="mode === 'card'" class="nc-ding-card">
+                <div class="nc-ding-content">
+                  <div class="nc-cover-wrap nc-ding-cover">
+                    <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="直播间封面示例">
+                      <defs>
+                        <linearGradient id="sky-dt" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stop-color="#0a1026" />
+                          <stop offset="52%" stop-color="#1b2149" />
+                          <stop offset="100%" stop-color="#121833" />
+                        </linearGradient>
+                        <radialGradient id="neb-dt" cx="62%" cy="38%" r="42%">
+                          <stop offset="0%" stop-color="#a855f7" stop-opacity="0.58" />
+                          <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.24" />
+                          <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                        </radialGradient>
+                      </defs>
+                      <rect width="640" height="360" fill="url(#sky-dt)" />
+                      <rect width="640" height="360" fill="url(#neb-dt)" />
+                      <g fill="#f8fafc">
+                        <circle cx="92" cy="64" r="1.6" opacity=".85" /><circle cx="212" cy="54" r="2" opacity=".9" />
+                        <circle cx="340" cy="48" r="1.8" opacity=".85" /><circle cx="412" cy="128" r="2.2" opacity=".95" />
+                        <circle cx="536" cy="108" r="1.9" opacity=".9" /><circle cx="388" cy="168" r="1.4" opacity=".8" />
+                      </g>
+                      <path d="M0 290 Q115 245 230 278 T470 258 T640 282 L640 360 L0 360 Z" fill="#090d1c" />
+                      <g stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9">
+                        <path d="M478 292 L498 242 L518 292" /><path d="M454 240 L542 204" stroke="#cbd5e1" stroke-width="11" />
+                      </g>
+                    </svg>
+                  </div>
+                  <h4 class="nc-ding-h3">{{ SAMPLE.heading }}</h4>
+                  <ul class="nc-ding-ul">
+                    <li v-for="[k, v] in eventRows" :key="k"><strong>{{ k }}</strong>：{{ v }}</li>
+                  </ul>
+                  <div class="nc-ding-inline-link">进入直播间</div>
+                </div>
+                <div class="nc-ding-single-btn">
+                  <span>进入直播间</span>
+                  <span class="nc-chevron">›</span>
+                </div>
+              </div>
+
+              <!-- msgtype: "markdown" -->
+              <div v-else class="nc-ding-md">
+                <h4 class="nc-ding-h3">{{ SAMPLE.heading }}</h4>
+                <p>{{ SAMPLE.streamer }}</p>
+                <p>{{ SAMPLE.platform }}</p>
+                <p>{{ SAMPLE.title }}</p>
+                <p>{{ SAMPLE.category }}</p>
+                <p class="nc-ding-inline-link">{{ SAMPLE.roomUrl }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Telegram Bot (telegram.py) -->
+        <div v-else-if="current.id === 'telegram'" class="nc-canvas nc-canvas-tg">
+          <div class="nc-tg-stack">
+            <!-- sendPhoto + HTML + inline_keyboard -->
+            <template v-if="mode === 'card'">
+              <div class="nc-tg-bubble nc-tg-bubble-photo">
+                <div class="nc-cover-wrap nc-tg-cover">
+                  <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="直播间封面示例">
+                    <defs>
+                      <linearGradient id="sky-tg" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0a1026" />
+                        <stop offset="52%" stop-color="#1b2149" />
+                        <stop offset="100%" stop-color="#121833" />
+                      </linearGradient>
+                      <radialGradient id="neb-tg" cx="62%" cy="38%" r="42%">
+                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.58" />
+                        <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.24" />
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                      </radialGradient>
+                    </defs>
+                    <rect width="640" height="360" fill="url(#sky-tg)" />
+                    <rect width="640" height="360" fill="url(#neb-tg)" />
+                    <g fill="#f8fafc">
+                      <circle cx="92" cy="64" r="1.6" opacity=".85" /><circle cx="212" cy="54" r="2" opacity=".9" />
+                      <circle cx="340" cy="48" r="1.8" opacity=".85" /><circle cx="412" cy="128" r="2.2" opacity=".95" />
+                      <circle cx="536" cy="108" r="1.9" opacity=".9" /><circle cx="388" cy="168" r="1.4" opacity=".8" />
+                    </g>
+                    <path d="M0 290 Q115 245 230 278 T470 258 T640 282 L640 360 L0 360 Z" fill="#090d1c" />
+                    <g stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9">
+                      <path d="M478 292 L498 242 L518 292" /><path d="M454 240 L542 204" stroke="#cbd5e1" stroke-width="11" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="nc-tg-caption">
+                  <div class="nc-tg-heading"><strong>{{ SAMPLE.heading }}</strong></div>
+                  <div v-for="[k, v] in eventRows" :key="k">
+                    <strong>{{ k }}</strong>：{{ v }}
+                  </div>
+                  <span class="nc-tg-time">{{ SAMPLE.shortTime }}</span>
+                </div>
+              </div>
+              <div class="nc-tg-kb-btn">
+                <span>进入直播间</span>
+                <span class="nc-tg-ext" aria-hidden="true">↗</span>
+              </div>
+            </template>
+
+            <!-- sendMessage plain text -->
+            <div v-else class="nc-tg-bubble nc-tg-bubble-text">
+              <div v-for="(line, i) in messageLines" :key="i" :class="{ 'nc-tg-link': i === messageLines.length - 1 }">
+                {{ line }}
+              </div>
+              <span class="nc-tg-time">{{ SAMPLE.shortTime }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. KOOK Bot (kook.py) -->
+        <div v-else-if="current.id === 'kook'" class="nc-canvas nc-canvas-kook">
+          <div class="nc-kook-msg">
+            <div class="nc-avatar nc-avatar-kook">K</div>
+            <div class="nc-kook-col">
+              <div class="nc-kook-head">
+                <span class="nc-kook-name">Live Monitor</span>
+                <span class="nc-kook-bot">BOT</span>
+                <span class="nc-kook-ts">今天 {{ SAMPLE.shortTime }}</span>
+              </div>
+
+              <!-- type: 10 CardMessage (left success bar, header -> section -> image -> button) -->
+              <div v-if="mode === 'card'" class="nc-kook-card">
+                <div class="nc-kook-card-header">{{ SAMPLE.heading }}</div>
+                <div class="nc-kook-card-section">
+                  <div v-for="[k, v] in eventRows" :key="k">
+                    <strong>{{ k }}</strong>：{{ v }}
+                  </div>
+                </div>
+                <div class="nc-cover-wrap nc-kook-cover">
+                  <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="直播间封面示例">
+                    <defs>
+                      <linearGradient id="sky-kk" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0a1026" />
+                        <stop offset="52%" stop-color="#1b2149" />
+                        <stop offset="100%" stop-color="#121833" />
+                      </linearGradient>
+                      <radialGradient id="neb-kk" cx="62%" cy="38%" r="42%">
+                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.58" />
+                        <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.24" />
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                      </radialGradient>
+                    </defs>
+                    <rect width="640" height="360" fill="url(#sky-kk)" />
+                    <rect width="640" height="360" fill="url(#neb-kk)" />
+                    <g fill="#f8fafc">
+                      <circle cx="92" cy="64" r="1.6" opacity=".85" /><circle cx="212" cy="54" r="2" opacity=".9" />
+                      <circle cx="340" cy="48" r="1.8" opacity=".85" /><circle cx="412" cy="128" r="2.2" opacity=".95" />
+                      <circle cx="536" cy="108" r="1.9" opacity=".9" /><circle cx="388" cy="168" r="1.4" opacity=".8" />
+                    </g>
+                    <path d="M0 290 Q115 245 230 278 T470 258 T640 282 L640 360 L0 360 Z" fill="#090d1c" />
+                    <g stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9">
+                      <path d="M478 292 L498 242 L518 292" /><path d="M454 240 L542 204" stroke="#cbd5e1" stroke-width="11" />
+                    </g>
+                  </svg>
+                </div>
+                <div class="nc-kook-actions">
+                  <span class="nc-kook-btn">进入直播间</span>
+                </div>
+              </div>
+
+              <!-- type: 9 KMarkdown -->
+              <div v-else class="nc-kook-plain">
+                <div v-for="(line, i) in messageLines" :key="i" :class="{ 'nc-kook-link': i === messageLines.length - 1 }">
+                  {{ line }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7. Generic Webhook (webhook.py) -->
+        <div v-else-if="current.id === 'webhook'" class="lm-code-box">
           <div class="lm-code-head">
-            <span>{{ mode === 'card' ? 'json_template 渲染示例' : '默认完整 NotificationEvent JSON' }}</span>
+            <span>{{ mode === 'card' ? '默认完整 NotificationEvent JSON' : '自定义 json_template 模板示例' }}</span>
             <span>POST · application/json</span>
           </div>
-          <pre><code>{{ mode === 'card' ? current.webhookTemplate : current.webhookDefault }}</code></pre>
+          <pre><code>{{ mode === 'card' ? current.webhookDefault : current.webhookTemplate }}</code></pre>
         </div>
 
-        <!-- Card / Rich media preview -->
-        <div v-else-if="mode === 'card'" class="lnc-card-preview" :style="{ '--ch-color': current.color }">
-          <div class="lnc-card-header">
-            <span class="lnc-status-pill">主播开播</span>
-            <span class="lnc-card-channel">{{ current.name }}</span>
+        <!-- 8. SMTP Email (smtp.py _html_card 1:1 literal rendering) -->
+        <div v-else class="nc-smtp-wrap">
+          <div class="nc-smtp-meta">
+            <span><strong>Subject:</strong> {{ SAMPLE.heading }}</span>
+            <span>{{ mode === 'card' ? 'multipart/related · HTML + cid:stream-cover' : 'text/plain; charset=utf-8' }}</span>
           </div>
 
-          <div v-if="current.id !== 'feishu'" class="lnc-cover-mock">
-            <div class="lnc-cover-badge">LIVE · 16:9 封面缓存</div>
-            <div class="lnc-cover-title">星夜观测台 · 深空摄影后期交流</div>
+          <div v-if="mode === 'card'" class="nc-smtp-viewport">
+            <div class="nc-smtp-card">
+              <div class="nc-smtp-banner">
+                <span class="nc-smtp-pill">{{ SAMPLE.heading }}</span>
+                <div class="nc-smtp-streamer">{{ SAMPLE.streamer }}</div>
+              </div>
+              <div class="nc-smtp-body">
+                <div class="nc-cover-wrap nc-smtp-cover">
+                  <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="cid:stream-cover 直播封面示例">
+                    <defs>
+                      <linearGradient id="sky-em" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0a1026" />
+                        <stop offset="52%" stop-color="#1b2149" />
+                        <stop offset="100%" stop-color="#121833" />
+                      </linearGradient>
+                      <radialGradient id="neb-em" cx="62%" cy="38%" r="42%">
+                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.58" />
+                        <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.24" />
+                        <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+                      </radialGradient>
+                    </defs>
+                    <rect width="640" height="360" fill="url(#sky-em)" />
+                    <rect width="640" height="360" fill="url(#neb-em)" />
+                    <g fill="#f8fafc">
+                      <circle cx="92" cy="64" r="1.6" opacity=".85" /><circle cx="212" cy="54" r="2" opacity=".9" />
+                      <circle cx="340" cy="48" r="1.8" opacity=".85" /><circle cx="412" cy="128" r="2.2" opacity=".95" />
+                      <circle cx="536" cy="108" r="1.9" opacity=".9" /><circle cx="388" cy="168" r="1.4" opacity=".8" />
+                    </g>
+                    <path d="M0 290 Q115 245 230 278 T470 258 T640 282 L640 360 L0 360 Z" fill="#090d1c" />
+                    <g stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" opacity=".9">
+                      <path d="M478 292 L498 242 L518 292" /><path d="M454 240 L542 204" stroke="#cbd5e1" stroke-width="11" />
+                    </g>
+                  </svg>
+                </div>
+                <table class="nc-smtp-table">
+                  <tbody>
+                    <tr v-for="[k, v] in eventRows" :key="k">
+                      <th>{{ k }}</th>
+                      <td>{{ v }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="nc-smtp-cta-wrap">
+                  <span class="nc-smtp-cta">进入直播间</span>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <dl class="lnc-kv">
-            <template v-for="[k, v] in eventRows" :key="k">
-              <dt>{{ k }}</dt>
-              <dd>{{ v }}</dd>
-            </template>
-          </dl>
-
-          <div class="lnc-card-cta">
-            <span class="lnc-cta-btn">进入直播间 ↗</span>
-            <span class="lnc-cta-hint">失败自动降级无图卡片</span>
-          </div>
-        </div>
-
-        <!-- Plain text preview -->
-        <div v-else class="lnc-plain-box">
-          <div class="lnc-plain-head">{{ current.textType }}</div>
-          <pre><code>{{ current.plainText }}</code></pre>
+          <pre v-else class="nc-smtp-plain"><code>{{ messageLines.join('\n') }}</code></pre>
         </div>
 
         <p class="lnc-summary">{{ current.summary }}</p>
-
-        <div class="lnc-tags">
-          <span v-for="feat in current.features" :key="feat" class="lnc-tag">{{ feat }}</span>
-          <span class="lnc-tag">投递日志支持四维组合筛选</span>
-        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* Channel picker icon */
+.lnc-ch-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ch-color);
+  background: color-mix(in srgb, var(--ch-color) 14%, transparent);
+}
+
 .lnc-title {
   display: flex;
   align-items: center;
@@ -294,166 +729,773 @@ const eventRows = [
 }
 
 .lnc-title strong {
-  font-size: 14.5px;
-  color: var(--lm-text-strong);
+  font-size: 15px;
+  color: var(--lm-ink);
 }
 
 .lnc-payload-tag {
   font-family: var(--lm-mono);
-  font-size: 11px;
-  padding: 2px 8px;
+  font-size: 11.5px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: var(--lm-surface);
-  border: 1px solid var(--lm-border);
-  color: var(--lm-text-muted);
+  background: var(--lm-card);
+  color: var(--lm-ink-sub);
 }
 
-.lnc-card-preview {
-  border-radius: 14px;
-  border: 1px solid var(--lm-border);
-  background: var(--lm-surface-soft);
-  overflow: hidden;
-  border-top: 3px solid var(--ch-color);
+/* Shared native client canvas */
+.nc-canvas {
+  border-radius: 16px;
+  padding: 20px;
+  display: grid;
+  gap: 14px;
 }
 
-.lnc-card-header {
-  padding: 12px 16px;
+.nc-chat-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 10px;
-  border-bottom: 1px solid var(--lm-border);
-  background: var(--lm-surface);
 }
 
-.lnc-status-pill {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--lm-live-soft);
-  color: var(--lm-live);
-}
-
-.lnc-card-channel {
-  font-size: 12px;
-  color: var(--lm-text-muted);
-}
-
-.lnc-cover-mock {
-  margin: 14px 16px 0;
-  padding: 18px 16px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, #1e293b 0%, #312e81 60%, #0f172a 100%);
-  color: #f8fafc;
+.nc-chat-col {
+  min-width: 0;
+  flex: 1;
   display: grid;
   gap: 6px;
 }
 
-.lnc-cover-badge {
-  font-family: var(--lm-mono);
-  font-size: 10.5px;
-  color: #34d399;
-  font-weight: 700;
-}
-
-.lnc-cover-title {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.lnc-kv {
-  margin: 0;
-  padding: 14px 16px;
+.nc-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 6px 10px;
+  place-items: center;
   font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  flex-shrink: 0;
 }
 
-.lnc-kv dt {
-  color: var(--lm-text-muted);
+.nc-sender {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nc-sender span {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.nc-cover-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #0b1024;
+}
+
+.nc-cover-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nc-chevron {
+  font-size: 17px;
+  line-height: 1;
+  color: #9ca3af;
+}
+
+/* Sub-switch for WeCom App (news vs textcard) */
+.nc-sub-switch {
+  display: inline-flex;
+  justify-self: start;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.nc-sub-switch button {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.nc-sub-switch button.is-active {
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* ==================== 1 & 2. WeCom / WeCom App ==================== */
+.nc-canvas-wecom {
+  background: #ededed;
+}
+
+.nc-avatar-wecom {
+  background: #2f80ed;
+}
+
+.nc-avatar-wecom-app {
+  background: #1d4ed8;
+}
+
+.nc-wecom-news {
+  max-width: 360px;
+  background: #ffffff;
+  border: 1px solid #e2e2e2;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.nc-wecom-news-body {
+  padding: 12px 14px 13px;
+  display: grid;
+  gap: 6px;
+}
+
+.nc-wecom-news-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #191919;
+  line-height: 1.4;
+}
+
+.nc-wecom-news-desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #777777;
+  display: grid;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.nc-wecom-textcard {
+  max-width: 360px;
+  background: #ffffff;
+  border: 1px solid #e2e2e2;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.nc-wecom-tc-body {
+  padding: 14px 15px 12px;
+  display: grid;
+  gap: 5px;
+}
+
+.nc-wecom-tc-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #191919;
+}
+
+.nc-wecom-tc-gray {
+  font-size: 12px;
+  color: #888888;
+}
+
+.nc-wecom-tc-normal {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #333333;
+}
+
+.nc-wecom-tc-foot {
+  padding: 9px 15px;
+  border-top: 1px solid #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #333333;
+}
+
+.nc-wecom-bubble {
+  max-width: 400px;
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  padding: 10px 13px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #191919;
+  display: grid;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.nc-wecom-md-head {
+  font-weight: 700;
+}
+
+.nc-wecom-md-link {
+  color: #2f6fdb;
+  word-break: break-all;
+}
+
+/* ==================== 3. Feishu ==================== */
+.nc-canvas-feishu {
+  background: #f5f6f7;
+}
+
+.nc-avatar-feishu {
+  background: #00b96b;
+  border-radius: 50%;
+}
+
+.nc-feishu-bot-tag {
+  font-size: 10.5px !important;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e1eaff;
+  color: #245bdb;
+  opacity: 1 !important;
+}
+
+.nc-feishu-card {
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid #dee0e3;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(31, 35, 41, 0.05);
+}
+
+.nc-feishu-header {
+  padding: 12px 16px;
+  background: #2ea121;
+  color: #ffffff;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.nc-feishu-body {
+  padding: 13px 16px 15px;
+  display: grid;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1f2329;
+}
+
+.nc-feishu-plain,
+.nc-feishu-md {
+  display: grid;
+  gap: 3px;
+  word-break: break-word;
+}
+
+.nc-feishu-actions {
+  padding-top: 2px;
+}
+
+.nc-feishu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: #3370ff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.nc-feishu-post {
+  max-width: 420px;
+  background: #ffffff;
+  border: 1px solid #dee0e3;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1f2329;
+  display: grid;
+  gap: 3px;
+}
+
+.nc-feishu-post-title {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.nc-feishu-post-link {
+  color: #3370ff;
+  font-weight: 500;
+}
+
+/* ==================== 4. DingTalk ==================== */
+.nc-canvas-dingtalk {
+  background: #f2f4f7;
+}
+
+.nc-avatar-dingtalk {
+  background: #007fff;
+  border-radius: 50%;
+}
+
+.nc-ding-bot-tag {
+  font-size: 10.5px !important;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e6f2ff;
+  color: #007fff;
+  opacity: 1 !important;
+}
+
+.nc-ding-card {
+  max-width: 390px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.nc-ding-content {
+  padding: 13px 15px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.nc-ding-cover {
+  border-radius: 6px;
+}
+
+.nc-ding-h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #171a1d;
+}
+
+.nc-ding-ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #2b3036;
+  display: grid;
+  gap: 2px;
+}
+
+.nc-ding-inline-link {
+  font-size: 13px;
+  color: #007fff;
+  word-break: break-all;
+}
+
+.nc-ding-single-btn {
+  padding: 10px 15px;
+  border-top: 1px solid #ebedf0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #007fff;
+}
+
+.nc-ding-md {
+  max-width: 390px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 12px 15px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #171a1d;
+  display: grid;
+  gap: 7px;
+}
+
+.nc-ding-md p {
+  margin: 0;
+}
+
+/* ==================== 5. Telegram ==================== */
+.nc-canvas-tg {
+  background:
+    radial-gradient(circle at 18% 20%, rgba(120, 179, 146, 0.24), transparent 52%),
+    radial-gradient(circle at 82% 80%, rgba(102, 163, 210, 0.24), transparent 52%),
+    #dbe7e4;
+}
+
+.nc-tg-stack {
+  max-width: 370px;
+  display: grid;
+  gap: 5px;
+}
+
+.nc-tg-bubble {
+  background: #ffffff;
+  color: #111827;
+  border-radius: 12px 12px 12px 4px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.nc-tg-caption {
+  padding: 9px 12px 8px;
+  display: grid;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.nc-tg-heading {
+  margin-bottom: 2px;
+}
+
+.nc-tg-bubble-text {
+  padding: 10px 12px 8px;
+  display: grid;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.nc-tg-link {
+  color: #168acd;
+  word-break: break-all;
+}
+
+.nc-tg-time {
+  justify-self: end;
+  font-size: 11px;
+  color: #708499;
+  margin-top: 2px;
+}
+
+.nc-tg-kb-btn {
+  position: relative;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(31, 41, 55, 0.48);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(6px);
+}
+
+.nc-tg-ext {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
+/* ==================== 6. KOOK ==================== */
+.nc-canvas-kook {
+  background: #313338;
+  border-color: #232428;
+}
+
+.nc-kook-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nc-avatar-kook {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #4f46e5;
+}
+
+.nc-kook-col {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+
+.nc-kook-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.2;
+}
+
+.nc-kook-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f2f3f5;
+}
+
+.nc-kook-bot {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #5865f2;
+  color: #ffffff;
+}
+
+.nc-kook-ts {
+  font-size: 11.5px;
+  color: #949ba4;
+}
+
+.nc-kook-card {
+  max-width: 440px;
+  background: #2b2d31;
+  border: 1px solid #3f4147;
+  border-left: 4px solid #22c55e;
+  border-radius: 6px;
+  padding: 13px 15px 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.nc-kook-card-header {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #f2f3f5;
+}
+
+.nc-kook-card-section {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #dbdee1;
+  display: grid;
+  gap: 2px;
+  word-break: break-word;
+}
+
+.nc-kook-card-section strong {
+  color: #ffffff;
+}
+
+.nc-kook-cover {
+  border-radius: 6px;
+}
+
+.nc-kook-actions {
+  padding-top: 2px;
+}
+
+.nc-kook-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 16px;
+  border-radius: 4px;
+  background: #1f9cf0;
+  color: #ffffff;
+  font-size: 13px;
   font-weight: 600;
 }
 
-.lnc-kv dd {
-  margin: 0;
-  color: var(--lm-text-strong);
+.nc-kook-plain {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #dbdee1;
+  display: grid;
+  gap: 2px;
+  word-break: break-word;
 }
 
-.lnc-card-cta {
-  padding: 12px 16px;
-  border-top: 1px solid var(--lm-border);
+.nc-kook-link {
+  color: #00a8fc;
+  word-break: break-all;
+}
+
+/* ==================== 8. SMTP (smtp.py _html_card 1:1) ==================== */
+.nc-smtp-wrap {
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--lm-block);
+}
+
+.nc-smtp-meta {
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--lm-ink-sub);
 }
 
-.lnc-cta-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 14px;
-  border-radius: 8px;
-  background: var(--ch-color);
+.nc-smtp-meta strong {
+  color: var(--lm-ink);
+}
+
+.nc-smtp-viewport {
+  padding: 16px;
+  background: #f1f5f9;
+}
+
+.nc-smtp-card {
+  max-width: 520px;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  font-family: Arial, 'Microsoft YaHei', sans-serif;
+}
+
+.nc-smtp-banner {
+  padding: 18px 20px;
+  background: #16a34a;
   color: #ffffff;
-  font-size: 12.5px;
+}
+
+.nc-smtp-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.nc-smtp-streamer {
+  margin-top: 8px;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.nc-smtp-body {
+  padding: 18px 20px;
+}
+
+.nc-smtp-cover {
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+
+.nc-smtp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.nc-smtp-table th {
+  width: 68px;
+  padding: 7px 10px;
+  text-align: left;
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.nc-smtp-table td {
+  padding: 7px 10px;
+  color: #0f172a;
+  border-bottom: 1px solid #e2e8f0;
+  word-break: break-word;
+}
+
+.nc-smtp-cta-wrap {
+  margin-top: 15px;
+}
+
+.nc-smtp-cta {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
   font-weight: 600;
 }
 
-.lnc-cta-hint {
-  font-size: 11.5px;
-  color: var(--lm-text-muted);
-}
-
-.lnc-plain-box {
-  border-radius: 13px;
-  border: 1px solid var(--lm-border);
-  background: var(--lm-surface-soft);
-  overflow: hidden;
-}
-
-.lnc-plain-head {
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--lm-border);
-  font-family: var(--lm-mono);
-  font-size: 11.5px;
-  color: var(--lm-text-muted);
-}
-
-.lnc-plain-box pre {
+.nc-smtp-plain {
   margin: 0;
-  padding: 14px;
+  padding: 16px;
   font-family: var(--lm-mono);
   font-size: 12.5px;
   line-height: 1.65;
-  color: var(--lm-text-strong);
-  overflow-x: auto;
+  color: var(--lm-ink);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
+/* Dark mode harmony for native light-first canvases */
+:global(.dark) .nc-canvas-wecom,
+:global(.dark) .nc-canvas-feishu,
+:global(.dark) .nc-canvas-dingtalk {
+  background: #1c1f26;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+:global(.dark) .nc-sender {
+  color: #94a3b8;
+}
+
+:global(.dark) .nc-sub-switch {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+:global(.dark) .nc-sub-switch button {
+  color: #cbd5e1;
+}
+
+:global(.dark) .nc-sub-switch button.is-active {
+  background: #2f3542;
+  color: #f8fafc;
+}
+
+:global(.dark) .nc-canvas-tg {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.14), transparent 55%),
+    #0e1621;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+:global(.dark) .nc-tg-bubble {
+  background: #182533;
+  color: #f1f5f9;
+}
+
+:global(.dark) .nc-tg-time {
+  color: #7c93aa;
+}
+
+:global(.dark) .nc-tg-kb-btn {
+  background: rgba(43, 62, 84, 0.85);
+}
+
+/* Summary */
 .lnc-summary {
   margin: 0;
-  font-size: 13.5px;
-  color: var(--lm-text);
+  font-size: 14px;
+  color: var(--lm-ink-sub);
   line-height: 1.65;
 }
 
-.lnc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+@media (max-width: 640px) {
+  .nc-canvas {
+    padding: 12px;
+  }
 
-.lnc-tag {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--lm-surface-soft);
-  border: 1px solid var(--lm-border);
-  color: var(--lm-text-muted);
+  .nc-smtp-viewport {
+    padding: 10px;
+  }
 }
 </style>
