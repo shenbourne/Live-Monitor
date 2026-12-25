@@ -66,11 +66,11 @@ const CHANNELS: ChannelMeta[] = [
     id: 'wecom_app',
     name: '企业微信应用消息',
     color: '#2563eb',
-    cardType: 'msgtype: "news" / "textcard"',
+    cardType: 'msgtype: "news"',
     textType: 'msgtype: "text"',
     summary:
-      '有受信任封面时发送 news 图文卡片，无封面时自动切为企业微信原生 textcard；支持固定出口可信 IP 代理与 Token 隔离缓存。',
-    features: ['有图 news / 无图 textcard', '可信 IP 代理前缀保留', 'Token 过期自动刷新重试'],
+      '通过自建应用向成员或微信插件发送 news 图文卡片（无封面时自动降级为 textcard），支持可信 IP 代理与 Token 隔离缓存。',
+    features: ['news 图文卡片', '可信 IP 代理前缀保留', 'Token 过期自动刷新重试'],
   },
   {
     id: 'feishu',
@@ -165,7 +165,6 @@ const selectedId = ref<ChannelId>('wecom_app')
 const scrollStepIndex = ref(0)
 const stepProgress = ref(0)
 const mode = ref<'card' | 'text'>('card')
-const wecomAppVariant = ref<'news' | 'textcard'>('news')
 
 let lastScrollStep = 0
 let rafId = 0
@@ -230,12 +229,9 @@ onBeforeUnmount(() => {
 
 const current = computed(() => CHANNELS.find((c) => c.id === selectedId.value) ?? CHANNELS[0])
 
-const activePayloadLabel = computed(() => {
-  if (current.value.id === 'wecom_app' && mode.value === 'card') {
-    return wecomAppVariant.value === 'news' ? 'msgtype: "news"（有封面）' : 'msgtype: "textcard"（无封面降级）'
-  }
-  return mode.value === 'card' ? current.value.cardType : current.value.textType
-})
+const activePayloadLabel = computed(() =>
+  mode.value === 'card' ? current.value.cardType : current.value.textType
+)
 </script>
 
 <template>
@@ -347,6 +343,7 @@ const activePayloadLabel = computed(() => {
             <div class="lm-notify-body">
               <Transition name="nc-swap" mode="out-in">
                 <div :key="`${current.id}-${mode}`" class="nc-stage-inner">
+                  <div class="nc-viewport-box">
         <!-- 1. WeCom Group Bot (wecom.py) -->
         <div v-if="current.id === 'wecom'" class="nc-canvas nc-canvas-wecom">
           <div class="nc-chat-row">
@@ -418,30 +415,13 @@ const activePayloadLabel = computed(() => {
 
         <!-- 2. WeCom Self-Built App (wecom_app.py) -->
         <div v-else-if="current.id === 'wecom_app'" class="nc-canvas nc-canvas-wecom">
-          <div v-if="mode === 'card'" class="nc-sub-switch" role="group" aria-label="切换企业微信应用卡片分支">
-            <button
-              type="button"
-              :class="{ 'is-active': wecomAppVariant === 'news' }"
-              @click="wecomAppVariant = 'news'"
-            >
-              有封面 → news 图文
-            </button>
-            <button
-              type="button"
-              :class="{ 'is-active': wecomAppVariant === 'textcard' }"
-              @click="wecomAppVariant = 'textcard'"
-            >
-              无封面 → textcard 降级
-            </button>
-          </div>
-
           <div class="nc-chat-row">
             <div class="nc-avatar nc-avatar-wecom-app">播</div>
             <div class="nc-chat-col">
               <div class="nc-sender">直播监控 · 自建应用 · <span>{{ SAMPLE.shortTime }}</span></div>
 
               <!-- msgtype: "news" -->
-              <div v-if="mode === 'card' && wecomAppVariant === 'news'" class="nc-wecom-news">
+              <div v-if="mode === 'card'" class="nc-wecom-news">
                 <div class="nc-cover-wrap">
                   <svg class="nc-cover-svg" viewBox="0 0 640 360" role="img" aria-label="直播间封面示例">
                     <defs>
@@ -474,19 +454,6 @@ const activePayloadLabel = computed(() => {
                   <div class="nc-wecom-news-desc">
                     <div v-for="[k, v] in eventRows" :key="k">{{ k }}：{{ v }}</div>
                   </div>
-                </div>
-              </div>
-
-              <!-- msgtype: "textcard" -->
-              <div v-else-if="mode === 'card'" class="nc-wecom-textcard">
-                <div class="nc-wecom-tc-body">
-                  <div class="nc-wecom-tc-title">{{ SAMPLE.heading }}</div>
-                  <div class="nc-wecom-tc-gray">{{ SAMPLE.platform }} / {{ SAMPLE.time }}</div>
-                  <div class="nc-wecom-tc-normal">{{ SAMPLE.streamer }} · {{ SAMPLE.title }} · {{ SAMPLE.category }}</div>
-                </div>
-                <div class="nc-wecom-tc-foot">
-                  <span>进入直播间</span>
-                  <span class="nc-chevron">›</span>
                 </div>
               </div>
 
@@ -727,7 +694,7 @@ const activePayloadLabel = computed(() => {
         </div>
 
         <!-- 7. Generic Webhook (webhook.py) -->
-        <div v-else-if="current.id === 'webhook'" class="lm-code-box">
+        <div v-else-if="current.id === 'webhook'" class="lm-code-box nc-webhook-box">
           <div class="lm-code-head">
             <span>{{ mode === 'card' ? '默认完整 NotificationEvent JSON' : '自定义 json_template 模板示例' }}</span>
             <span>POST · application/json</span>
@@ -793,6 +760,7 @@ const activePayloadLabel = computed(() => {
 
           <pre v-else class="nc-smtp-plain"><code>{{ messageLines.join('\n') }}</code></pre>
         </div>
+                  </div>
 
         <p class="lnc-summary">{{ current.summary }}</p>
                 </div>
@@ -818,12 +786,12 @@ const activePayloadLabel = computed(() => {
   height: 100vh;
   display: flex;
   align-items: center;
-  padding: 58px 0 40px;
+  padding: 46px 0 68px;
 }
 
 .nc-layout {
   display: grid;
-  gap: clamp(20px, 3vh, 32px);
+  gap: clamp(16px, 2.4vh, 26px);
 }
 
 .nc-head {
@@ -951,7 +919,36 @@ const activePayloadLabel = computed(() => {
 
 .nc-stage-inner {
   display: grid;
-  gap: 16px;
+  gap: 14px;
+}
+
+/* Uniform fixed height frame so all 8 channels share identical outer height */
+.nc-viewport-box {
+  height: 368px;
+  display: flex;
+  flex-direction: column;
+}
+
+.nc-viewport-box > .nc-canvas,
+.nc-viewport-box > .nc-smtp-wrap,
+.nc-viewport-box > .nc-webhook-box {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+.nc-webhook-box {
+  display: flex;
+  flex-direction: column;
+}
+
+.nc-webhook-box pre {
+  flex: 1;
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow: auto;
 }
 
 .nc-swap-enter-active,
@@ -995,6 +992,10 @@ const activePayloadLabel = computed(() => {
   .nc-tile-progress {
     display: none;
   }
+
+  .nc-viewport-box {
+    height: auto;
+  }
 }
 
 @media (max-width: 560px) {
@@ -1027,12 +1028,14 @@ const activePayloadLabel = computed(() => {
 /* Shared native client canvas */
 .nc-canvas {
   border-radius: 16px;
-  padding: 20px;
-  display: grid;
-  gap: 14px;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
 }
 
 .nc-chat-row {
+  width: 100%;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1042,23 +1045,23 @@ const activePayloadLabel = computed(() => {
   min-width: 0;
   flex: 1;
   display: grid;
-  gap: 6px;
+  gap: 5px;
 }
 
 .nc-avatar {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #ffffff;
   flex-shrink: 0;
 }
 
 .nc-sender {
-  font-size: 12px;
+  font-size: 11.5px;
   color: #64748b;
   display: flex;
   align-items: center;
@@ -1066,7 +1069,7 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-sender span {
-  font-size: 11px;
+  font-size: 10.5px;
   opacity: 0.78;
 }
 
@@ -1081,39 +1084,13 @@ const activePayloadLabel = computed(() => {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .nc-chevron {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
   color: #9ca3af;
-}
-
-/* Sub-switch for WeCom App (news vs textcard) */
-.nc-sub-switch {
-  display: inline-flex;
-  justify-self: start;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.06);
-}
-
-.nc-sub-switch button {
-  border: 0;
-  background: transparent;
-  color: #475569;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.nc-sub-switch button.is-active {
-  background: #ffffff;
-  color: #1e293b;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 /* ==================== 1 & 2. WeCom / WeCom App ==================== */
@@ -1130,7 +1107,7 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-wecom-news {
-  max-width: 360px;
+  max-width: 296px;
   background: #ffffff;
   border: 1px solid #e2e2e2;
   border-radius: 8px;
@@ -1139,76 +1116,35 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-wecom-news-body {
-  padding: 12px 14px 13px;
+  padding: 9px 12px 10px;
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .nc-wecom-news-title {
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #191919;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .nc-wecom-news-desc {
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 11.5px;
+  line-height: 1.48;
   color: #777777;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   word-break: break-word;
 }
 
-.nc-wecom-textcard {
-  max-width: 360px;
-  background: #ffffff;
-  border: 1px solid #e2e2e2;
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.nc-wecom-tc-body {
-  padding: 14px 15px 12px;
-  display: grid;
-  gap: 5px;
-}
-
-.nc-wecom-tc-title {
-  font-size: 15.5px;
-  font-weight: 600;
-  color: #191919;
-}
-
-.nc-wecom-tc-gray {
-  font-size: 12px;
-  color: #888888;
-}
-
-.nc-wecom-tc-normal {
-  font-size: 13px;
-  line-height: 1.55;
-  color: #333333;
-}
-
-.nc-wecom-tc-foot {
-  padding: 9px 15px;
-  border-top: 1px solid #f0f0f0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-  color: #333333;
-}
-
 .nc-wecom-bubble {
-  max-width: 400px;
+  max-width: 380px;
   background: #ffffff;
   border: 1px solid #e5e5e5;
   border-radius: 6px;
   padding: 10px 13px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.58;
   color: #191919;
   display: grid;
   gap: 2px;
@@ -1339,7 +1275,7 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-ding-card {
-  max-width: 390px;
+  max-width: 340px;
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -1348,45 +1284,47 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-ding-content {
-  padding: 13px 15px 12px;
+  padding: 10px 13px 9px;
   display: grid;
-  gap: 8px;
+  gap: 5px;
 }
 
 .nc-ding-cover {
   border-radius: 6px;
+  aspect-ratio: auto;
+  height: 112px;
 }
 
 .nc-ding-h3 {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #171a1d;
 }
 
 .nc-ding-ul {
   margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.6;
+  padding-left: 16px;
+  font-size: 11.5px;
+  line-height: 1.46;
   color: #2b3036;
   display: grid;
-  gap: 2px;
+  gap: 1px;
 }
 
 .nc-ding-inline-link {
-  font-size: 13px;
+  font-size: 12px;
   color: #007fff;
   word-break: break-all;
 }
 
 .nc-ding-single-btn {
-  padding: 10px 15px;
+  padding: 8px 13px;
   border-top: 1px solid #ebedf0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 500;
   color: #007fff;
 }
@@ -1417,9 +1355,10 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-tg-stack {
-  max-width: 370px;
+  width: 100%;
+  max-width: 318px;
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 
 .nc-tg-bubble {
@@ -1428,19 +1367,24 @@ const activePayloadLabel = computed(() => {
   border-radius: 12px 12px 12px 4px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
   overflow: hidden;
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.46;
+}
+
+.nc-tg-cover {
+  aspect-ratio: auto;
+  height: 136px;
 }
 
 .nc-tg-caption {
-  padding: 9px 12px 8px;
+  padding: 8px 11px 6px;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   word-break: break-word;
 }
 
 .nc-tg-heading {
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .nc-tg-bubble-text {
@@ -1448,6 +1392,7 @@ const activePayloadLabel = computed(() => {
   display: grid;
   gap: 2px;
   word-break: break-word;
+  font-size: 13px;
 }
 
 .nc-tg-link {
@@ -1457,18 +1402,18 @@ const activePayloadLabel = computed(() => {
 
 .nc-tg-time {
   justify-self: end;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #708499;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .nc-tg-kb-btn {
   position: relative;
-  height: 36px;
-  border-radius: 10px;
+  height: 32px;
+  border-radius: 9px;
   background: rgba(31, 41, 55, 0.48);
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -1491,14 +1436,15 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-kook-msg {
+  width: 100%;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .nc-avatar-kook {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: #4f46e5;
 }
@@ -1507,7 +1453,7 @@ const activePayloadLabel = computed(() => {
   min-width: 0;
   flex: 1;
   display: grid;
-  gap: 6px;
+  gap: 5px;
 }
 
 .nc-kook-head {
@@ -1518,13 +1464,13 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-kook-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #f2f3f5;
 }
 
 .nc-kook-bot {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
@@ -1533,33 +1479,33 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-kook-ts {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #949ba4;
 }
 
 .nc-kook-card {
-  max-width: 440px;
+  max-width: 390px;
   background: #2b2d31;
   border: 1px solid #3f4147;
   border-left: 4px solid #22c55e;
   border-radius: 6px;
-  padding: 13px 15px 14px;
+  padding: 10px 13px 11px;
   display: grid;
-  gap: 10px;
+  gap: 7px;
 }
 
 .nc-kook-card-header {
-  font-size: 15.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #f2f3f5;
 }
 
 .nc-kook-card-section {
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 11.5px;
+  line-height: 1.48;
   color: #dbdee1;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   word-break: break-word;
 }
 
@@ -1569,21 +1515,23 @@ const activePayloadLabel = computed(() => {
 
 .nc-kook-cover {
   border-radius: 6px;
+  aspect-ratio: auto;
+  height: 114px;
 }
 
 .nc-kook-actions {
-  padding-top: 2px;
+  padding-top: 1px;
 }
 
 .nc-kook-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 16px;
+  padding: 5px 14px;
   border-radius: 4px;
   background: #1f9cf0;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1606,17 +1554,20 @@ const activePayloadLabel = computed(() => {
   border-radius: 16px;
   overflow: hidden;
   background: var(--lm-block);
+  display: flex;
+  flex-direction: column;
 }
 
 .nc-smtp-meta {
-  padding: 10px 16px;
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--lm-ink-sub);
+  flex-shrink: 0;
 }
 
 .nc-smtp-meta strong {
@@ -1624,60 +1575,70 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-smtp-viewport {
-  padding: 16px;
+  flex: 1;
+  padding: 11px 14px;
   background: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
 .nc-smtp-card {
-  max-width: 520px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 450px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   font-family: Arial, 'Microsoft YaHei', sans-serif;
 }
 
 .nc-smtp-banner {
-  padding: 18px 20px;
+  padding: 9px 14px;
   background: #16a34a;
   color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .nc-smtp-pill {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 10.5px;
   font-weight: 700;
 }
 
 .nc-smtp-streamer {
-  margin-top: 8px;
-  font-size: 20px;
-  line-height: 1.35;
+  font-size: 15px;
+  line-height: 1.25;
   font-weight: 700;
 }
 
 .nc-smtp-body {
-  padding: 18px 20px;
+  padding: 10px 14px 11px;
 }
 
 .nc-smtp-cover {
-  border-radius: 10px;
-  margin-bottom: 14px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  aspect-ratio: auto;
+  height: 82px;
 }
 
 .nc-smtp-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 11px;
 }
 
 .nc-smtp-table th {
-  width: 68px;
-  padding: 7px 10px;
+  width: 56px;
+  padding: 4px 8px;
   text-align: left;
   background: #f8fafc;
   color: #475569;
@@ -1687,27 +1648,28 @@ const activePayloadLabel = computed(() => {
 }
 
 .nc-smtp-table td {
-  padding: 7px 10px;
+  padding: 4px 8px;
   color: #0f172a;
   border-bottom: 1px solid #e2e8f0;
   word-break: break-word;
 }
 
 .nc-smtp-cta-wrap {
-  margin-top: 15px;
+  margin-top: 8px;
 }
 
 .nc-smtp-cta {
   display: inline-block;
-  padding: 9px 16px;
-  border-radius: 8px;
+  padding: 5px 12px;
+  border-radius: 6px;
   background: #2563eb;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
 .nc-smtp-plain {
+  flex: 1;
   margin: 0;
   padding: 16px;
   font-family: var(--lm-mono);
@@ -1728,19 +1690,6 @@ const activePayloadLabel = computed(() => {
 
 :global(.dark) .nc-sender {
   color: #94a3b8;
-}
-
-:global(.dark) .nc-sub-switch {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-:global(.dark) .nc-sub-switch button {
-  color: #cbd5e1;
-}
-
-:global(.dark) .nc-sub-switch button.is-active {
-  background: #2f3542;
-  color: #f8fafc;
 }
 
 :global(.dark) .nc-canvas-tg {
@@ -1766,9 +1715,10 @@ const activePayloadLabel = computed(() => {
 /* Summary */
 .lnc-summary {
   margin: 0;
-  font-size: 14px;
+  min-height: 44px;
+  font-size: 13.5px;
   color: var(--lm-ink-sub);
-  line-height: 1.65;
+  line-height: 1.6;
 }
 
 @media (max-width: 640px) {
