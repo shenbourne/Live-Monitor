@@ -39,11 +39,33 @@ const STEPS: {
 
 const trackRef = ref<HTMLElement | null>(null)
 const activeIndex = ref(0)
+const direction = ref<1 | -1>(1)
 const stepProgress = ref(0)
+const entryProgress = ref(1)
 const ganttDensity = ref<'1d' | '3d' | '7d'>('3d')
 const detailRange = ref<'7d' | '30d' | 'all'>('all')
 
 const activeStep = computed(() => STEPS[activeIndex.value])
+const swapTransitionName = computed(() => (direction.value >= 0 ? 'is-swap-down' : 'is-swap-up'))
+
+const sideEntryStyle = computed(() => {
+  const t = entryProgress.value
+  const y = (1 - t) * 28
+  return {
+    opacity: `${0.18 + t * 0.82}`,
+    transform: `translate3d(0, ${y.toFixed(1)}px, 0)`,
+  }
+})
+
+const stageEntryStyle = computed(() => {
+  const t = entryProgress.value
+  const y = (1 - t) * 40
+  const s = 0.945 + t * 0.055
+  return {
+    opacity: `${0.15 + t * 0.85}`,
+    transform: `translate3d(0, ${y.toFixed(1)}px, 0) scale(${s.toFixed(4)})`,
+  }
+})
 
 // Sample live streamers matching real StreamerCard.vue structure
 const liveCards = [
@@ -346,16 +368,33 @@ const detailSessions = [
 
 let rafId = 0
 
+function easeOutCubic(t: number): number {
+  const c = Math.min(1, Math.max(0, t))
+  return 1 - Math.pow(1 - c, 3)
+}
+
 function syncFromScroll() {
   rafId = 0
   const el = trackRef.value
-  if (!el || window.innerWidth <= 980) return
+  if (!el || window.innerWidth <= 980) {
+    entryProgress.value = 1
+    return
+  }
   const rect = el.getBoundingClientRect()
-  const scrollable = Math.max(1, el.offsetHeight - window.innerHeight)
+  const vh = Math.max(1, window.innerHeight)
+
+  // Smooth scroll-in choreography as the section enters the viewport before pinning
+  const enterRaw = (vh * 0.88 - rect.top) / (vh * 0.72)
+  entryProgress.value = easeOutCubic(enterRaw)
+
+  const scrollable = Math.max(1, el.offsetHeight - vh)
   const raw = Math.min(1, Math.max(0, -rect.top / scrollable))
   const scaled = raw * STEPS.length
   const idx = Math.min(STEPS.length - 1, Math.floor(scaled))
-  activeIndex.value = idx
+  if (idx !== activeIndex.value) {
+    direction.value = idx > activeIndex.value ? 1 : -1
+    activeIndex.value = idx
+  }
   stepProgress.value = idx === STEPS.length - 1 ? Math.min(1, scaled - idx) : scaled - idx
 }
 
@@ -366,6 +405,9 @@ function onScroll() {
 }
 
 function jumpToStep(index: number) {
+  if (index !== activeIndex.value) {
+    direction.value = index > activeIndex.value ? 1 : -1
+  }
   activeIndex.value = index
   stepProgress.value = 0.5
   const el = trackRef.value
@@ -397,7 +439,7 @@ onBeforeUnmount(() => {
     <div class="is-pin">
       <div class="lm-wrap is-grid">
         <!-- Left: narrative + scroll-linked steps -->
-        <div class="is-side">
+        <div class="is-side" :style="sideEntryStyle">
           <h2 class="lm-title is-heading">
             <span class="is-heading-line">三种核心视图，</span>
             <span class="is-heading-line">随滚轮依次展开</span>
@@ -421,22 +463,28 @@ onBeforeUnmount(() => {
                 <span class="is-step-num">{{ step.num }}</span>
                 <span class="is-step-title">{{ step.title }}</span>
               </div>
-              <p v-if="activeIndex === idx" class="is-step-desc">{{ step.desc }}</p>
-              <span v-if="activeIndex === idx" class="is-step-bar" aria-hidden="true">
-                <i :style="{ transform: `scaleX(${Math.max(0.14, stepProgress)})` }"></i>
-              </span>
+              <div class="is-step-collapse" :aria-hidden="activeIndex !== idx">
+                <div class="is-step-collapse-inner">
+                  <p class="is-step-desc">{{ step.desc }}</p>
+                  <span class="is-step-bar" aria-hidden="true">
+                    <i :style="{ transform: `scaleX(${Math.max(0.14, stepProgress)})` }"></i>
+                  </span>
+                </div>
+              </div>
             </button>
           </div>
         </div>
 
         <!-- Right: real Live Monitor UI stage -->
-        <div class="is-stage">
+        <div class="is-stage" :style="stageEntryStyle">
           <div class="is-app">
             <!-- App top bar -->
             <div class="is-app-bar">
               <div class="is-app-brand">
                 <span class="is-live-dot" aria-hidden="true"></span>
-                <strong>{{ activeStep.breadcrumb }}</strong>
+                <Transition name="is-crumb" mode="out-in">
+                  <strong :key="activeStep.id">{{ activeStep.breadcrumb }}</strong>
+                </Transition>
               </div>
               <div class="is-app-dots" aria-hidden="true">
                 <span
@@ -447,9 +495,9 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <!-- Viewport with smooth transitions between 3 real views -->
+            <!-- Viewport with smooth directional transitions between 3 real views -->
             <div class="is-app-body">
-              <Transition name="is-swap" mode="out-in">
+              <Transition :name="swapTransitionName" mode="out-in">
                 <!-- VIEW 1: Cards View (OverviewView + StreamerCard) -->
                 <div v-if="activeStep.id === 'cards'" key="cards" class="iv-cards">
                   <div class="iv-metrics">
@@ -528,7 +576,8 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
 
-                  <div class="iv-gantt-table">
+                  <Transition name="is-crumb" mode="out-in">
+                    <div :key="ganttDensity" class="iv-gantt-table">
                     <div class="iv-gantt-head">
                       <div class="iv-lane-label">主播</div>
                       <div class="iv-axis">
@@ -578,6 +627,7 @@ onBeforeUnmount(() => {
                       </div>
                     </div>
                   </div>
+                  </Transition>
 
                   <div class="iv-gantt-note">
                     <span>粗竖线为每日 00:00 午夜分隔线 · 绿线为实时当前时间线</span>
@@ -612,13 +662,15 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
 
-                  <div class="iv-stats-strip">
-                    <div><span>开播场次</span><strong>{{ detailStats.count }}</strong></div>
-                    <i></i>
-                    <div><span>累计时长</span><strong>{{ detailStats.total }}</strong></div>
-                    <i></i>
-                    <div><span>最长单场</span><strong>{{ detailStats.longest }}</strong></div>
-                  </div>
+                  <Transition name="is-crumb" mode="out-in">
+                    <div :key="detailRange" class="iv-stats-strip">
+                      <div><span>开播场次</span><strong>{{ detailStats.count }}</strong></div>
+                      <i></i>
+                      <div><span>累计时长</span><strong>{{ detailStats.total }}</strong></div>
+                      <i></i>
+                      <div><span>最长单场</span><strong>{{ detailStats.longest }}</strong></div>
+                    </div>
+                  </Transition>
 
                   <!-- Calendar Heatmap -->
                   <div class="iv-panel">
@@ -695,21 +747,27 @@ onBeforeUnmount(() => {
   top: 0;
   height: 100vh;
   display: flex;
-  align-items: center;
-  padding: 56px 0 36px;
+  align-items: flex-start;
+  padding: clamp(78px, 10.5vh, 116px) 0 40px;
 }
 
 .is-grid {
   display: grid;
   grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
   gap: clamp(24px, 3vw, 44px);
-  align-items: center;
+  align-items: start;
 }
 
-/* Left column */
+/* Left column: top-anchored so title never jitters vertically */
 .is-side {
   display: grid;
   gap: 16px;
+  align-content: start;
+  will-change: transform, opacity;
+}
+
+.is-stage {
+  will-change: transform, opacity;
 }
 
 .is-heading {
@@ -743,9 +801,12 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--lm-on-primary) 7%, transparent);
   color: color-mix(in srgb, var(--lm-on-primary) 76%, transparent);
   display: grid;
-  gap: 8px;
+  gap: 0;
   overflow: hidden;
-  transition: background-color 0.28s ease, color 0.28s ease;
+  transition:
+    background-color 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.28s ease,
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .is-step:hover {
@@ -777,11 +838,35 @@ onBeforeUnmount(() => {
   letter-spacing: -0.015em;
 }
 
+/* Smooth CSS Grid accordion fold/unfold (no abrupt height pop) */
+.is-step-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.26s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.is-step.is-on .is-step-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.is-step-collapse-inner {
+  overflow: hidden;
+  display: grid;
+  gap: 10px;
+}
+
 .is-step-desc {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.68;
-  opacity: 0.9;
+  margin: 8px 0 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  opacity: 0.92;
 }
 
 .is-step-bar {
@@ -870,27 +955,60 @@ onBeforeUnmount(() => {
   background: #4f46e5;
 }
 
+/* Fixed stage height prevents any vertical frame jump across the 3 views */
 .is-app-body {
   padding: 16px;
-  min-height: 468px;
+  height: clamp(524px, 69vh, 594px);
+  overflow-y: auto;
+  overflow-x: hidden;
   display: grid;
   align-content: start;
 }
 
-/* Smooth swap animation */
-.is-swap-enter-active,
-.is-swap-leave-active {
-  transition: opacity 0.26s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+/* Smooth directional view swap animations */
+.is-swap-down-enter-active,
+.is-swap-down-leave-active,
+.is-swap-up-enter-active,
+.is-swap-up-leave-active {
+  transition:
+    opacity 0.28s ease,
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.is-swap-enter-from {
+.is-swap-down-enter-from {
   opacity: 0;
-  transform: translateY(14px);
+  transform: translate3d(0, 24px, 0) scale(0.985);
 }
 
-.is-swap-leave-to {
+.is-swap-down-leave-to {
   opacity: 0;
-  transform: translateY(-10px);
+  transform: translate3d(0, -18px, 0) scale(0.985);
+}
+
+.is-swap-up-enter-from {
+  opacity: 0;
+  transform: translate3d(0, -24px, 0) scale(0.985);
+}
+
+.is-swap-up-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale(0.985);
+}
+
+/* Breadcrumb micro-transition */
+.is-crumb-enter-active,
+.is-crumb-leave-active {
+  transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.is-crumb-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.is-crumb-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 /* Shared platform badges (real main.css colors) */
@@ -1002,7 +1120,7 @@ onBeforeUnmount(() => {
 
 .iv-scard-cover {
   position: relative;
-  height: 76px;
+  height: 64px;
 }
 
 .iv-live-pill {
@@ -1509,6 +1627,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   align-items: start;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .iv-hm-weekdays {
@@ -1656,13 +1775,16 @@ onBeforeUnmount(() => {
     padding: 12px 14px;
   }
 
+  .is-step-collapse,
   .is-step-desc,
   .is-step-bar {
     display: none;
   }
 
   .is-app-body {
+    height: auto;
     min-height: 0;
+    overflow: visible;
   }
 
   .iv-card-grid,

@@ -163,11 +163,40 @@ const SCROLL_SEQUENCE: ChannelId[] = ['wecom_app', 'telegram', 'kook']
 const trackRef = ref<HTMLElement | null>(null)
 const selectedId = ref<ChannelId>('wecom_app')
 const scrollStepIndex = ref(0)
+const direction = ref<1 | -1>(1)
 const stepProgress = ref(0)
+const entryProgress = ref(1)
 const mode = ref<'card' | 'text'>('card')
 
 let lastScrollStep = 0
 let rafId = 0
+
+function easeOutCubic(t: number): number {
+  const c = Math.min(1, Math.max(0, t))
+  return 1 - Math.pow(1 - c, 3)
+}
+
+function channelOrder(id: ChannelId): number {
+  return CHANNELS.findIndex((c) => c.id === id)
+}
+
+const headEntryStyle = computed(() => {
+  const t = entryProgress.value
+  return {
+    opacity: `${0.18 + t * 0.82}`,
+    transform: `translate3d(0, ${((1 - t) * 24).toFixed(1)}px, 0)`,
+  }
+})
+
+const shellEntryStyle = computed(() => {
+  const t = entryProgress.value
+  return {
+    opacity: `${0.15 + t * 0.85}`,
+    transform: `translate3d(0, ${((1 - t) * 34).toFixed(1)}px, 0) scale(${(0.96 + t * 0.04).toFixed(4)})`,
+  }
+})
+
+const swapTransitionName = computed(() => (direction.value >= 0 ? 'nc-swap-down' : 'nc-swap-up'))
 
 function scrollOrderOf(id: ChannelId): number {
   return SCROLL_SEQUENCE.indexOf(id)
@@ -176,9 +205,17 @@ function scrollOrderOf(id: ChannelId): number {
 function syncFromScroll() {
   rafId = 0
   const el = trackRef.value
-  if (!el || window.innerWidth <= 980) return
+  if (!el || window.innerWidth <= 980) {
+    entryProgress.value = 1
+    return
+  }
   const rect = el.getBoundingClientRect()
-  const scrollable = Math.max(1, el.offsetHeight - window.innerHeight)
+  const vh = Math.max(1, window.innerHeight)
+
+  const enterRaw = (vh * 0.88 - rect.top) / (vh * 0.7)
+  entryProgress.value = easeOutCubic(enterRaw)
+
+  const scrollable = Math.max(1, el.offsetHeight - vh)
   const raw = Math.min(1, Math.max(0, -rect.top / scrollable))
   const scaled = raw * SCROLL_SEQUENCE.length
   const idx = Math.min(SCROLL_SEQUENCE.length - 1, Math.floor(scaled))
@@ -186,6 +223,7 @@ function syncFromScroll() {
   stepProgress.value = idx === SCROLL_SEQUENCE.length - 1 ? Math.min(1, scaled - idx) : scaled - idx
 
   if (idx !== lastScrollStep) {
+    direction.value = idx > lastScrollStep ? 1 : -1
     lastScrollStep = idx
     selectedId.value = SCROLL_SEQUENCE[idx]
   }
@@ -198,6 +236,9 @@ function onScroll() {
 }
 
 function selectChannel(id: ChannelId) {
+  if (id !== selectedId.value) {
+    direction.value = channelOrder(id) >= channelOrder(selectedId.value) ? 1 : -1
+  }
   selectedId.value = id
   const seqIdx = scrollOrderOf(id)
   if (seqIdx === -1) return
@@ -238,14 +279,14 @@ const activePayloadLabel = computed(() =>
   <div ref="trackRef" class="nc-track">
     <div class="nc-pin">
       <div class="lm-wrap nc-layout">
-        <div class="nc-head">
+        <div class="nc-head" :style="headEntryStyle">
           <h2 class="lm-title">八类通知渠道，<br />各端原生卡片样式</h2>
           <p class="lm-sub">
             向下滚动依次浏览企业微信应用消息、Telegram Bot 与 KOOK 机器人，其余渠道随时点击切换预览。
           </p>
         </div>
 
-        <div class="nc-shell">
+        <div class="nc-shell" :style="shellEntryStyle">
           <div class="nc-grid-picker" role="tablist" aria-label="选择通知渠道">
             <button
               v-for="ch in CHANNELS"
@@ -317,10 +358,12 @@ const activePayloadLabel = computed(() =>
 
           <div class="lm-notify-stage">
             <div class="lm-notify-toolbar">
-              <div class="lnc-title">
-                <strong>{{ current.name }}</strong>
-                <span class="lnc-payload-tag">{{ activePayloadLabel }}</span>
-              </div>
+              <Transition name="nc-meta" mode="out-in">
+                <div :key="`${current.id}-${mode}`" class="lnc-title">
+                  <strong>{{ current.name }}</strong>
+                  <span class="lnc-payload-tag">{{ activePayloadLabel }}</span>
+                </div>
+              </Transition>
 
               <div class="lm-seg" role="group" aria-label="切换消息样式">
                 <button
@@ -341,7 +384,7 @@ const activePayloadLabel = computed(() =>
             </div>
 
             <div class="lm-notify-body">
-              <Transition name="nc-swap" mode="out-in">
+              <Transition :name="swapTransitionName" mode="out-in">
                 <div :key="`${current.id}-${mode}`" class="nc-stage-inner">
                   <div class="nc-viewport-box">
         <!-- 1. WeCom Group Bot (wecom.py) -->
@@ -785,8 +828,8 @@ const activePayloadLabel = computed(() =>
   top: 0;
   height: 100vh;
   display: flex;
-  align-items: center;
-  padding: 46px 0 68px;
+  align-items: flex-start;
+  padding: clamp(72px, 9.5vh, 108px) 0 68px;
 }
 
 .nc-layout {
@@ -796,6 +839,7 @@ const activePayloadLabel = computed(() =>
 
 .nc-head {
   max-width: 720px;
+  will-change: transform, opacity;
 }
 
 .nc-shell {
@@ -803,6 +847,7 @@ const activePayloadLabel = computed(() =>
   grid-template-columns: minmax(0, 328px) minmax(0, 1fr);
   gap: clamp(20px, 3vw, 34px);
   align-items: start;
+  will-change: transform, opacity;
 }
 
 /* 2 x 4 Big Card + Bottom Label Picker */
@@ -951,19 +996,48 @@ const activePayloadLabel = computed(() =>
   overflow: auto;
 }
 
-.nc-swap-enter-active,
-.nc-swap-leave-active {
-  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+.nc-swap-down-enter-active,
+.nc-swap-down-leave-active,
+.nc-swap-up-enter-active,
+.nc-swap-up-leave-active {
+  transition:
+    opacity 0.25s ease,
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.nc-swap-enter-from {
+.nc-swap-down-enter-from {
   opacity: 0;
-  transform: translateY(10px);
+  transform: translate3d(0, 18px, 0) scale(0.985);
 }
 
-.nc-swap-leave-to {
+.nc-swap-down-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translate3d(0, -14px, 0) scale(0.985);
+}
+
+.nc-swap-up-enter-from {
+  opacity: 0;
+  transform: translate3d(0, -18px, 0) scale(0.985);
+}
+
+.nc-swap-up-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.985);
+}
+
+.nc-meta-enter-active,
+.nc-meta-leave-active {
+  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nc-meta-enter-from {
+  opacity: 0;
+  transform: translateY(5px);
+}
+
+.nc-meta-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
 }
 
 @media (max-width: 980px) {

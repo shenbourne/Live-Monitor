@@ -1570,7 +1570,62 @@
   }
 }
 
+/* ==================== Scroll Reveal & Shared Transitions ==================== */
+.lm-reveal {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0) scale(0.988);
+  transition:
+    opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.76s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lm-reveal.is-in {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.lm-img-fade-enter-active,
+.lm-img-fade-leave-active {
+  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lm-img-fade-enter-from {
+  opacity: 0;
+  transform: scale(0.99);
+}
+
+.lm-img-fade-leave-to {
+  opacity: 0;
+  transform: scale(1.01);
+}
+
+.lm-modal-enter-active,
+.lm-modal-leave-active {
+  transition: opacity 0.24s ease;
+}
+
+.lm-modal-enter-active .lm-lightbox-inner,
+.lm-modal-leave-active .lm-lightbox-inner {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+.lm-modal-enter-from,
+.lm-modal-leave-to {
+  opacity: 0;
+}
+
+.lm-modal-enter-from .lm-lightbox-inner,
+.lm-modal-leave-to .lm-lightbox-inner {
+  opacity: 0;
+  transform: translateY(16px) scale(0.96);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .lm-reveal {
+    opacity: 1;
+    transform: none;
+  }
+
   .lm-landing,
   .lm-landing * {
     animation-duration: 0.01ms !important;

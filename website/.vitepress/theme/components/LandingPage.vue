@@ -135,6 +135,7 @@ function toggleTheme() {
 }
 
 let observer: IntersectionObserver | null = null
+let revealObserver: IntersectionObserver | null = null
 
 function onScroll() {
   const threshold = Math.max(360, window.innerHeight * 0.58)
@@ -168,12 +169,30 @@ onMounted(() => {
     )
     sections.forEach((el) => observer?.observe(el))
   }
+
+  const revealEls = document.querySelectorAll<HTMLElement>('[data-lm-reveal]')
+  if (revealEls.length && 'IntersectionObserver' in window) {
+    revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-in')
+          }
+        })
+      },
+      { rootMargin: '0px 0px -10% 0px', threshold: 0.08 }
+    )
+    revealEls.forEach((el) => revealObserver?.observe(el))
+  } else {
+    revealEls.forEach((el) => el.classList.add('is-in'))
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('keydown', onKeydown)
   observer?.disconnect()
+  revealObserver?.disconnect()
 })
 </script>
 
@@ -362,7 +381,7 @@ onBeforeUnmount(() => {
     <!-- Main Page Body (framed with breathing margins & left directory below Hero) -->
     <div class="lm-main-body" :class="{ 'is-revealed': passedHero }">
       <!-- Real Screenshot Showcase -->
-      <section id="preview" class="lm-preview-band" data-lm-step="indigo">
+      <section id="preview" class="lm-preview-band lm-reveal" data-lm-step="indigo" data-lm-reveal>
         <div class="lm-wrap lm-showcase">
           <div class="lm-showcase-frame">
             <div
@@ -373,11 +392,14 @@ onBeforeUnmount(() => {
               @click="lightboxOpen = true"
               @keydown.enter.prevent="lightboxOpen = true"
             >
-              <img
-                :src="previewSrc"
-                :alt="`Live Monitor Web 看板与微信小程序${previewDark ? '深色' : '浅色'}界面实拍`"
-                loading="eager"
-              />
+              <Transition name="lm-img-fade" mode="out-in">
+                <img
+                  :key="previewSrc"
+                  :src="previewSrc"
+                  :alt="`Live Monitor Web 看板与微信小程序${previewDark ? '深色' : '浅色'}界面实拍`"
+                  loading="eager"
+                />
+              </Transition>
             </div>
 
             <div class="lm-showcase-controls">
@@ -419,7 +441,7 @@ onBeforeUnmount(() => {
     </svg>
 
     <!-- 3. Drifting Ecosystem Marquee -->
-    <section class="lm-proto" aria-label="支持平台、部署形态与通知渠道">
+    <section class="lm-proto lm-reveal" data-lm-reveal aria-label="支持平台、部署形态与通知渠道">
       <div class="lm-wrap">
         <p class="lm-proto-label">接入平台、终端与通知生态</p>
       </div>
@@ -448,7 +470,7 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- 6. Editorial Changelog (indigo) -->
-    <section id="changelog" class="lm-section" data-lm-step="indigo">
+    <section id="changelog" class="lm-section lm-reveal" data-lm-step="indigo" data-lm-reveal>
       <div class="lm-wrap">
         <div class="lm-section-head">
           <h2 class="lm-title">更新日志</h2>
@@ -524,32 +546,36 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Lightbox -->
-    <div
-      v-if="lightboxOpen"
-      class="lm-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label="放大查看 Live Monitor 界面预览"
-      @click.self="lightboxOpen = false"
-    >
-      <div class="lm-lightbox-inner">
-        <div class="lm-lightbox-bar">
-          <span>Live Monitor {{ previewDark ? '深色外观' : '浅色外观' }}</span>
-          <div style="display: flex; gap: 8px">
-            <button
-              type="button"
-              class="lm-copy-btn"
-              @click="previewOverride = previewDark ? 'light' : 'dark'"
-            >
-              切换{{ previewDark ? '浅色' : '深色' }}
-            </button>
-            <button type="button" class="lm-copy-btn" @click="lightboxOpen = false">
-              关闭
-            </button>
+    <Transition name="lm-modal">
+      <div
+        v-if="lightboxOpen"
+        class="lm-lightbox"
+        role="dialog"
+        aria-modal="true"
+        aria-label="放大查看 Live Monitor 界面预览"
+        @click.self="lightboxOpen = false"
+      >
+        <div class="lm-lightbox-inner">
+          <div class="lm-lightbox-bar">
+            <span>Live Monitor {{ previewDark ? '深色外观' : '浅色外观' }}</span>
+            <div style="display: flex; gap: 8px">
+              <button
+                type="button"
+                class="lm-copy-btn"
+                @click="previewOverride = previewDark ? 'light' : 'dark'"
+              >
+                切换{{ previewDark ? '浅色' : '深色' }}
+              </button>
+              <button type="button" class="lm-copy-btn" @click="lightboxOpen = false">
+                关闭
+              </button>
+            </div>
           </div>
+          <Transition name="lm-img-fade" mode="out-in">
+            <img :key="previewSrc" :src="previewSrc" alt="Live Monitor 高清界面截图" class="lm-lightbox-img" />
+          </Transition>
         </div>
-        <img :src="previewSrc" alt="Live Monitor 高清界面截图" class="lm-lightbox-img" />
       </div>
-    </div>
+    </Transition>
   </div>
 </template>

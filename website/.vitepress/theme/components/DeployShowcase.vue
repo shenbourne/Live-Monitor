@@ -85,11 +85,40 @@ DATA_DIR=./data python -m app.main`,
 
 const trackRef = ref<HTMLElement | null>(null)
 const activeDeploy = ref<DeployId>('docker')
+const direction = ref<1 | -1>(1)
 const stepProgress = ref(0)
+const entryProgress = ref(1)
 const copiedKey = ref('')
 
 let lastScrollStep = 0
 let rafId = 0
+
+function easeOutCubic(t: number): number {
+  const c = Math.min(1, Math.max(0, t))
+  return 1 - Math.pow(1 - c, 3)
+}
+
+function deployOrder(id: DeployId): number {
+  return deployOptions.findIndex((o) => o.id === id)
+}
+
+const headEntryStyle = computed(() => {
+  const t = entryProgress.value
+  return {
+    opacity: `${0.18 + t * 0.82}`,
+    transform: `translate3d(0, ${((1 - t) * 24).toFixed(1)}px, 0)`,
+  }
+})
+
+const splitEntryStyle = computed(() => {
+  const t = entryProgress.value
+  return {
+    opacity: `${0.15 + t * 0.85}`,
+    transform: `translate3d(0, ${((1 - t) * 34).toFixed(1)}px, 0) scale(${(0.96 + t * 0.04).toFixed(4)})`,
+  }
+})
+
+const swapTransitionName = computed(() => (direction.value >= 0 ? 'dp-swap-down' : 'dp-swap-up'))
 
 function scrollOrderOf(id: DeployId): number {
   return SCROLL_SEQUENCE.indexOf(id)
@@ -102,15 +131,24 @@ const currentDeploy = computed(
 function syncFromScroll() {
   rafId = 0
   const el = trackRef.value
-  if (!el || window.innerWidth <= 980) return
+  if (!el || window.innerWidth <= 980) {
+    entryProgress.value = 1
+    return
+  }
   const rect = el.getBoundingClientRect()
-  const scrollable = Math.max(1, el.offsetHeight - window.innerHeight)
+  const vh = Math.max(1, window.innerHeight)
+
+  const enterRaw = (vh * 0.88 - rect.top) / (vh * 0.7)
+  entryProgress.value = easeOutCubic(enterRaw)
+
+  const scrollable = Math.max(1, el.offsetHeight - vh)
   const raw = Math.min(1, Math.max(0, -rect.top / scrollable))
   const scaled = raw * SCROLL_SEQUENCE.length
   const idx = Math.min(SCROLL_SEQUENCE.length - 1, Math.floor(scaled))
   stepProgress.value = idx === SCROLL_SEQUENCE.length - 1 ? Math.min(1, scaled - idx) : scaled - idx
 
   if (idx !== lastScrollStep) {
+    direction.value = idx > lastScrollStep ? 1 : -1
     lastScrollStep = idx
     activeDeploy.value = SCROLL_SEQUENCE[idx]
   }
@@ -123,6 +161,9 @@ function onScroll() {
 }
 
 function selectDeploy(id: DeployId) {
+  if (id !== activeDeploy.value) {
+    direction.value = deployOrder(id) >= deployOrder(activeDeploy.value) ? 1 : -1
+  }
   activeDeploy.value = id
   const seqIdx = scrollOrderOf(id)
   if (seqIdx === -1) return
@@ -168,14 +209,14 @@ onBeforeUnmount(() => {
   <div ref="trackRef" class="dp-track">
     <div class="dp-pin">
       <div class="lm-wrap dp-layout">
-        <div class="dp-head">
+        <div class="dp-head" :style="headEntryStyle">
           <h2 class="lm-title">数分钟部署上线，<br />多端配置一行同步</h2>
           <p class="lm-sub">
             向下滚动依次查看 Docker Compose、飞牛 fnOS 官方商店与微信小程序 / 扩展部署方式，源码构建可随时点击展开。
           </p>
         </div>
 
-        <div class="lm-deploy-split">
+        <div class="lm-deploy-split" :style="splitEntryStyle">
           <div class="lm-views" role="tablist" aria-label="部署方式选择">
             <div
               v-for="opt in deployOptions"
@@ -199,24 +240,28 @@ onBeforeUnmount(() => {
                 <span class="lm-view-badge">{{ opt.badge }}</span>
               </button>
 
-              <div v-if="activeDeploy === opt.id" class="lm-view-body">
-                <p>{{ opt.desc }}</p>
-                <a :href="withBase(opt.docLink)" class="lm-view-link">
-                  {{ opt.docText }} →
-                </a>
-                <span
-                  v-if="scrollOrderOf(opt.id) !== -1"
-                  class="dp-progress"
-                  aria-hidden="true"
-                >
-                  <i :style="{ transform: `scaleX(${Math.max(0.14, stepProgress)})` }"></i>
-                </span>
+              <div class="dp-collapse" :aria-hidden="activeDeploy !== opt.id">
+                <div class="dp-collapse-inner">
+                  <div class="lm-view-body">
+                    <p>{{ opt.desc }}</p>
+                    <a :href="withBase(opt.docLink)" class="lm-view-link">
+                      {{ opt.docText }} →
+                    </a>
+                    <span
+                      v-if="scrollOrderOf(opt.id) !== -1"
+                      class="dp-progress"
+                      aria-hidden="true"
+                    >
+                      <i :style="{ transform: `scaleX(${Math.max(0.14, stepProgress)})` }"></i>
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div class="lm-deploy-stage dp-stage">
-            <Transition name="dp-swap" mode="out-in">
+            <Transition :name="swapTransitionName" mode="out-in">
               <div :key="currentDeploy.id" class="dp-stage-inner">
                 <div class="lm-deploy-points">
                   <span v-for="pt in currentDeploy.points" :key="pt">{{ pt }}</span>
@@ -257,17 +302,44 @@ onBeforeUnmount(() => {
   top: 0;
   height: 100vh;
   display: flex;
-  align-items: center;
-  padding: 58px 0 40px;
+  align-items: flex-start;
+  padding: clamp(78px, 10vh, 114px) 0 40px;
 }
 
 .dp-layout {
   display: grid;
-  gap: clamp(22px, 3.2vh, 36px);
+  gap: clamp(20px, 2.8vh, 32px);
 }
 
 .dp-head {
   max-width: 720px;
+  will-change: transform, opacity;
+}
+
+.lm-deploy-split {
+  will-change: transform, opacity;
+}
+
+/* Smooth CSS Grid accordion fold/unfold */
+.dp-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.26s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lm-view-item.is-on .dp-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.dp-collapse-inner {
+  overflow: hidden;
 }
 
 .dp-trigger-left {
@@ -309,6 +381,8 @@ onBeforeUnmount(() => {
 
 .dp-stage {
   position: static;
+  min-height: 468px;
+  align-content: start;
 }
 
 .dp-stage-inner {
@@ -316,19 +390,33 @@ onBeforeUnmount(() => {
   gap: 16px;
 }
 
-.dp-swap-enter-active,
-.dp-swap-leave-active {
-  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+.dp-swap-down-enter-active,
+.dp-swap-down-leave-active,
+.dp-swap-up-enter-active,
+.dp-swap-up-leave-active {
+  transition:
+    opacity 0.25s ease,
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.dp-swap-enter-from {
+.dp-swap-down-enter-from {
   opacity: 0;
-  transform: translateY(10px);
+  transform: translate3d(0, 18px, 0) scale(0.985);
 }
 
-.dp-swap-leave-to {
+.dp-swap-down-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translate3d(0, -14px, 0) scale(0.985);
+}
+
+.dp-swap-up-enter-from {
+  opacity: 0;
+  transform: translate3d(0, -18px, 0) scale(0.985);
+}
+
+.dp-swap-up-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.985);
 }
 
 @media (max-width: 980px) {
@@ -340,6 +428,10 @@ onBeforeUnmount(() => {
     position: static;
     height: auto;
     padding: 0;
+  }
+
+  .dp-stage {
+    min-height: 0;
   }
 
   .dp-progress {
