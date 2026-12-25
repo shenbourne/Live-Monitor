@@ -425,20 +425,18 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-    <!-- Curved Transition: Hero -> Full-Color Field -->
-    <svg class="lm-edge-svg" viewBox="0 0 1440 72" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0,48 C420,-8 1020,80 1440,20 L1440,72 L0,72 Z" fill="var(--lm-primary)" />
-    </svg>
-
-    <!-- 2. Full-Color Scroll-Pinned Interface Showcase (emerald) -->
+    <!-- 2. Full-Color Scroll-Pinned Interface Showcase (emerald) with integrated top/bottom curves -->
     <section id="monitor" class="lm-field lm-field-scrolly" data-lm-step="emerald">
-      <InterfaceShowcase />
-    </section>
+      <svg class="lm-edge-svg lm-edge-top" viewBox="0 0 1440 72" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,0 L1440,0 L1440,20 C1020,80 420,-8 0,48 Z" fill="var(--lm-page)" />
+      </svg>
 
-    <!-- Curved Transition: Full-Color Field -> Page -->
-    <svg class="lm-edge-svg" viewBox="0 0 1440 72" preserveAspectRatio="none" aria-hidden="true" style="background: var(--lm-primary)">
-      <path d="M0,20 C420,80 1020,-8 1440,48 L1440,72 L0,72 Z" fill="var(--lm-page)" />
-    </svg>
+      <InterfaceShowcase />
+
+      <svg class="lm-edge-svg lm-edge-bottom" viewBox="0 0 1440 72" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,20 C420,80 1020,-8 1440,48 L1440,72 L0,72 Z" fill="var(--lm-page)" />
+      </svg>
+    </section>
 
     <!-- 3. Drifting Ecosystem Marquee -->
     <section class="lm-proto lm-reveal" data-lm-reveal aria-label="支持平台、部署形态与通知渠道">

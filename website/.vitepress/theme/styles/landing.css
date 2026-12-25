@@ -888,13 +888,21 @@
   height: clamp(32px, 4.8vw, 68px);
 }
 
+.lm-edge-top {
+  margin-top: -1px;
+}
+
+.lm-edge-bottom {
+  margin-bottom: -1px;
+}
+
 /* ==================== 2. Full-Color Monitoring Field (FlClash .field) ==================== */
+/* Color smoothly follows @property --lm-primary on .lm-landing with zero double-transition lag */
 .lm-field {
   position: relative;
   background: var(--lm-primary);
   color: var(--lm-on-primary);
   padding: clamp(64px, 9vh, 112px) 0;
-  transition: background-color 0.65s ease, color 0.65s ease;
 }
 
 .lm-field.lm-field-scrolly {
@@ -903,7 +911,11 @@
 
 @media (max-width: 980px) {
   .lm-field.lm-field-scrolly {
-    padding: 56px 0;
+    padding: 0;
+  }
+
+  .lm-field.lm-field-scrolly .is-track {
+    padding: 40px 0 48px;
   }
 }
 
