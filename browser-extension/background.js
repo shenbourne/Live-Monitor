@@ -5,6 +5,7 @@ import {
   buildRequestHeaders,
   detectCloudflareAccessBlock,
   formatPlatformHealthSummary,
+  formatPostSyncCheckError,
   mergeAndDedupeCookies,
   mergeSettingsWithCookie,
   normalizeBaseUrl,
@@ -85,7 +86,9 @@ async function apiRequest(config, path, { method = 'GET', body = null, token = '
     });
   } catch (error) {
     if (error && error.name === 'AbortError') {
-      throw new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒），请检查后端网络连通性`);
+      const timeoutErr = new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒），请检查后端网络连通性`);
+      timeoutErr.code = 'TIMEOUT';
+      throw timeoutErr;
     }
     throw new Error('无法连接到 Live-Monitor 后端，请检查地址、端口、网络或站点访问权限');
   } finally {
@@ -330,30 +333,39 @@ async function handleSyncCookies({ platform, checkAfterSync, configOverride }) {
 
   let health = null;
   if (shouldCheck) {
-    const checkRes = await runWithRetry((tok) =>
-      apiRequest(config, '/api/v1/streamers/check-all', {
-        method: 'POST',
-        token: tok,
-        timeoutMs: 60000,
-      }),
-    );
-    trace.push({ method: 'POST', path: '/api/v1/streamers/check-all', status: checkRes.status });
-
-    let summaryData = null;
     try {
-      const summaryRes = await runWithRetry((tok) =>
-        apiRequest(config, '/api/v1/status/summary', {
-          method: 'GET',
+      const checkRes = await runWithRetry((tok) =>
+        apiRequest(config, '/api/v1/streamers/check-all', {
+          method: 'POST',
           token: tok,
+          timeoutMs: 60000,
         }),
       );
-      trace.push({ method: 'GET', path: '/api/v1/status/summary', status: summaryRes.status });
-      summaryData = summaryRes.data;
-    } catch {
-      summaryData = null;
-    }
+      trace.push({ method: 'POST', path: '/api/v1/streamers/check-all', status: checkRes.status });
 
-    health = formatPlatformHealthSummary(summaryData, checkRes.data, targetPlatform);
+      let summaryData = null;
+      try {
+        const summaryRes = await runWithRetry((tok) =>
+          apiRequest(config, '/api/v1/status/summary', {
+            method: 'GET',
+            token: tok,
+          }),
+        );
+        trace.push({ method: 'GET', path: '/api/v1/status/summary', status: summaryRes.status });
+        summaryData = summaryRes.data;
+      } catch {
+        summaryData = null;
+      }
+
+      health = formatPlatformHealthSummary(summaryData, checkRes.data, targetPlatform);
+    } catch (checkError) {
+      trace.push({
+        method: 'POST',
+        path: '/api/v1/streamers/check-all',
+        status: checkError?.status || checkError?.code || 'ERROR',
+      });
+      health = formatPostSyncCheckError(checkError, targetPlatform);
+    }
   }
 
   const lastSync = {

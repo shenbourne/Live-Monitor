@@ -6,6 +6,7 @@ import {
   buildRequestHeaders,
   detectCloudflareAccessBlock,
   formatPlatformHealthSummary,
+  formatPostSyncCheckError,
   mergeAndDedupeCookies,
   mergeSettingsWithCookie,
   normalizeBaseUrl,
@@ -246,4 +247,20 @@ test('formatPlatformHealthSummary formats healthy and restricted states accurate
   );
   assert.equal(warn.tone, 'warn');
   assert.match(warn.text, /风控/);
+});
+
+test('formatPostSyncCheckError keeps sync successful when check-all times out and warns on other check errors', () => {
+  const timeoutErr = Object.assign(new Error('请求超时（60 秒），请检查后端网络连通性'), { code: 'TIMEOUT' });
+  const pending = formatPostSyncCheckError(timeoutErr, 'douyin');
+  assert.equal(pending.tone, 'ok');
+  assert.equal(pending.checkPending, true);
+  assert.match(pending.text, /Cookie 已保存/);
+  assert.match(pending.text, /后台执行/);
+
+  const netErr = new Error('HTTP 502');
+  const failed = formatPostSyncCheckError(netErr, 'bilibili');
+  assert.equal(failed.tone, 'warn');
+  assert.equal(failed.checkFailed, true);
+  assert.match(failed.text, /B站 Cookie 已保存/);
+  assert.match(failed.text, /HTTP 502/);
 });

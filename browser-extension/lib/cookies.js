@@ -469,3 +469,25 @@ export function formatPlatformHealthSummary(summaryPayload, checkResults, platfo
       : `${spec.name}状态：healthy（当前未添加${spec.name}主播）`,
   };
 }
+
+export function formatPostSyncCheckError(error, platformKey) {
+  const spec = PLATFORM_SPECS[platformKey] || { name: platformKey };
+  const message = typeof error?.message === 'string' ? error.message.trim() : '';
+  const isTimeout = error?.code === 'TIMEOUT' || error?.name === 'AbortError' || /超时/.test(message);
+
+  if (isTimeout) {
+    return {
+      tone: 'ok',
+      healthStatus: 'pending',
+      checkPending: true,
+      text: `${spec.name} Cookie 已保存；后端全量检测耗时较长仍在后台执行，稍后可在看板查看最新状态。`,
+    };
+  }
+
+  return {
+    tone: 'warn',
+    healthStatus: 'check_failed',
+    checkFailed: true,
+    text: `${spec.name} Cookie 已保存，但刷新检测未完成${message ? `（${message}）` : ''}，请稍后在看板查看。`,
+  };
+}

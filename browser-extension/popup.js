@@ -430,7 +430,13 @@ async function onSyncClick() {
     renderConnectionState();
 
     const tone = res.health?.tone === 'warn' ? 'warn' : 'ok';
-    const title = res.health?.tone === 'warn' ? 'Cookie 已同步（检测到平台受限）' : 'Cookie 同步成功';
+    const title = res.health?.checkPending
+      ? 'Cookie 已同步（后台检测进行中）'
+      : res.health?.checkFailed
+        ? 'Cookie 已同步（刷新检测未完成）'
+        : res.health?.tone === 'warn'
+          ? 'Cookie 已同步（检测到平台受限）'
+          : 'Cookie 同步成功';
     const detailLines = [res.summary?.text || '已写入 Live-Monitor'];
     if (res.health?.text) {
       detailLines.push(res.health.text);
